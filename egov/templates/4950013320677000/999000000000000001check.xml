@@ -1,0 +1,1394 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<checkRoot>
+		<!-- ■申請者・届出者に関する情報 -->
+
+	<!-- 法人・団体の名称 -->
+	<checkItem>
+		<!-- 法人・団体の名称の漢字（全角のみ（全角空白可）256文字以内） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/申請者情報/法人団体名</xpath>
+		<errtag>法人団体名</errtag>
+		<inputCheck>
+			<inputData>
+				<fullAllChar></fullAllChar>
+				<specifiedLetter>
+					<list>　</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<checkItem>
+		<!--  法人・団体の名称のフリガナ（全角のみ（全角空白可）256文字以内） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/申請者情報/法人団体名フリガナ</xpath>
+		<errtag>法人団体名フリガナ</errtag>
+		<inputCheck>
+			<inputData>
+				<fullKanaChar></fullKanaChar>
+				<specifiedLetter>
+					<list>　</list>
+					<list>ー</list>
+					<list>－</list>
+					<list>１</list>
+					<list>２</list>
+					<list>３</list>
+					<list>４</list>
+					<list>５</list>
+					<list>６</list>
+					<list>７</list>
+					<list>８</list>
+					<list>９</list>
+					<list>０</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+
+	<!-- 氏名（法人・団体の場合は代表者氏名） -->
+	<checkItem>
+		<!-- ◆氏名の漢字（全角空白可）256文字以内　必須入力 -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/申請者情報/氏名</xpath>
+		<errtag>氏名</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<inputData>
+				<fullAllChar></fullAllChar>
+				<specifiedLetter>
+					<list>　</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+			<nameFullSpaceRequired>0</nameFullSpaceRequired>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<checkItem>
+		<!-- ◆氏名のフリガナ（全角のみ（全角空白可）256文字以内　必須入力） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/申請者情報/氏名フリガナ</xpath>
+		<errtag>氏名フリガナ</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<inputData>
+				<fullKanaChar></fullKanaChar>
+				<specifiedLetter>
+					<list>　</list>
+					<list>ー</list>
+					<list>－</list>
+					<list>１</list>
+					<list>２</list>
+					<list>３</list>
+					<list>４</list>
+					<list>５</list>
+					<list>６</list>
+					<list>７</list>
+					<list>８</list>
+					<list>９</list>
+					<list>０</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+			<nameFullSpaceRequired>1</nameFullSpaceRequired>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+
+	<!-- 部門の名称 -->
+	<checkItem>
+		<!-- 部門の名称の漢字（全角のみ（全角空白可）256文字以内） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/申請者情報/部門名</xpath>
+		<errtag>部門名</errtag>
+		<inputCheck>
+			<inputData>
+				<fullAllChar></fullAllChar>
+				<specifiedLetter>
+					<list>　</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<checkItem>
+		<!-- 部門の名称のフリガナ（全角のみ（全角空白可）256文字以内） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/申請者情報/部門名フリガナ</xpath>
+		<errtag>部門名フリガナ</errtag>
+		<inputCheck>
+			<inputData>
+				<fullKanaChar></fullKanaChar>
+				<specifiedLetter>
+					<list>　</list>
+					<list>ー</list>
+					<list>－</list>
+					<list>１</list>
+					<list>２</list>
+					<list>３</list>
+					<list>４</list>
+					<list>５</list>
+					<list>６</list>
+					<list>７</list>
+					<list>８</list>
+					<list>９</list>
+					<list>０</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 役職 -->
+	<checkItem>
+		<!-- 役職（全角のみ（全角空白可）256文字以内） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/申請者情報/役職</xpath>
+		<errtag>役職</errtag>
+		<inputCheck>
+			<inputData>
+				<fullAllChar></fullAllChar>
+				<specifiedLetter>
+					<list>　</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- ◆郵便番号（郵便番号チェック） -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/申請者情報/郵便番号</xpath>
+		<errtag>郵便番号</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<inputData>
+				<specifiedLetter>
+					<list>1</list>
+					<list>2</list>
+					<list>3</list>
+					<list>4</list>
+					<list>5</list>
+					<list>6</list>
+					<list>7</list>
+					<list>8</list>
+					<list>9</list>
+					<list>0</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>7</number>
+					<equal></equal>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 住所 -->
+	<checkItem>
+		<!-- ◆住所の漢字（全角のみ（全角空白可）256文字以内必須入力） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/申請者情報/住所</xpath>
+		<errtag>住所</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<inputData>
+				<fullAllChar></fullAllChar>
+				<specifiedLetter>
+					<list>　</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<checkItem>
+		<!-- ◆住所のフリガナ（全角のみ（全角空白可）256文字以内　必須入力） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/申請者情報/住所フリガナ</xpath>
+		<errtag>住所フリガナ</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<inputData>
+				<fullKanaChar></fullKanaChar>
+				<specifiedLetter>
+					<list>　</list>
+					<list>ー</list>
+					<list>－</list>
+					<list>１</list>
+					<list>２</list>
+					<list>３</list>
+					<list>４</list>
+					<list>５</list>
+					<list>６</list>
+					<list>７</list>
+					<list>８</list>
+					<list>９</list>
+					<list>０</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- ◆電話番号（電話番号チェック） -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/申請者情報/電話番号</xpath>
+		<errtag>電話番号</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<inputData>
+				<tel></tel>
+			</inputData>
+			<char>
+				<range>
+					<number>20</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- FAX番号（電話番号チェック） -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/申請者情報/FAX番号</xpath>
+		<errtag>FAX番号</errtag>
+		<inputCheck>
+			<inputData>
+				<tel></tel>
+			</inputData>
+			<char>
+				<range>
+					<number>20</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 電子メールアドレス（メールアドレスチェック） -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/申請者情報/電子メールアドレス</xpath>
+		<errtag>電子メールアドレス</errtag>
+		<inputCheck>
+			<inputData>
+				<mail></mail>
+			</inputData>
+			<char>
+				<range>
+					<number>128</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+
+
+	<!-- ■連絡先に関する情報 -->
+
+	<!-- 法人・団体の名称 -->
+	<checkItem>
+		<!-- 法人・団体の名称の漢字（全角のみ（全角空白可）256文字以内） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/連絡先情報/法人団体名</xpath>
+		<errtag>法人団体名</errtag>
+		<inputCheck>
+			<inputData>
+				<fullAllChar></fullAllChar>
+				<specifiedLetter>
+					<list>　</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<checkItem>
+		<!-- 法人・団体の名称のフリガナ（全角のみ（全角空白可）256文字以内） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/連絡先情報/法人団体名フリガナ</xpath>
+		<errtag>法人団体名フリガナ</errtag>
+		<inputCheck>
+			<inputData>
+				<fullKanaChar></fullKanaChar>
+				<specifiedLetter>
+					<list>　</list>
+					<list>ー</list>
+					<list>－</list>
+					<list>１</list>
+					<list>２</list>
+					<list>３</list>
+					<list>４</list>
+					<list>５</list>
+					<list>６</list>
+					<list>７</list>
+					<list>８</list>
+					<list>９</list>
+					<list>０</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<checkItem>
+		<!-- 氏名（法人・団体の場合は代表者氏名） -->
+		<!-- ◆氏名の漢字（全角のみ（全角空白可）256文字以内　必須入力） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/連絡先情報/氏名</xpath>
+		<errtag>氏名</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<inputData>
+				<fullAllChar></fullAllChar>
+				<specifiedLetter>
+					<list>　</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+			<nameFullSpaceRequired>0</nameFullSpaceRequired>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<checkItem>
+		<!-- ◆氏名のフリガナ（全角のみ（全角空白可）256文字以内） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/連絡先情報/氏名フリガナ</xpath>
+		<errtag>氏名フリガナ</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<inputData>
+				<fullKanaChar></fullKanaChar>
+				<specifiedLetter>
+					<list>　</list>
+					<list>ー</list>
+					<list>－</list>
+					<list>１</list>
+					<list>２</list>
+					<list>３</list>
+					<list>４</list>
+					<list>５</list>
+					<list>６</list>
+					<list>７</list>
+					<list>８</list>
+					<list>９</list>
+					<list>０</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+			<nameFullSpaceRequired>1</nameFullSpaceRequired>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 部門の名称 -->
+	<checkItem>
+		<!-- 部門の名称の漢字（全角のみ（全角空白可）256文字以内） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/連絡先情報/部門名</xpath>
+		<errtag>部門名</errtag>
+		<inputCheck>
+			<inputData>
+				<fullAllChar></fullAllChar>
+				<specifiedLetter>
+					<list>　</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<checkItem>
+		<!-- 部門の名称のフリガナ（全角のみ（全角空白可）256文字以内） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/連絡先情報/部門名フリガナ</xpath>
+		<errtag>部門名フリガナ</errtag>
+		<inputCheck>
+			<inputData>
+				<fullKanaChar></fullKanaChar>
+				<specifiedLetter>
+					<list>　</list>
+					<list>ー</list>
+					<list>－</list>
+					<list>１</list>
+					<list>２</list>
+					<list>３</list>
+					<list>４</list>
+					<list>５</list>
+					<list>６</list>
+					<list>７</list>
+					<list>８</list>
+					<list>９</list>
+					<list>０</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 役職 -->
+	<checkItem>
+		<!-- 役職（全角のみ（全角空白可）256文字以内） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/連絡先情報/役職</xpath>
+		<errtag>役職</errtag>
+		<inputCheck>
+			<inputData>
+				<fullAllChar></fullAllChar>
+				<specifiedLetter>
+					<list>　</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+
+	<!-- ◆郵便番号（郵便番号チェック） -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/連絡先情報/郵便番号</xpath>
+		<errtag>郵便番号</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<inputData>
+				<specifiedLetter>
+					<list>1</list>
+					<list>2</list>
+					<list>3</list>
+					<list>4</list>
+					<list>5</list>
+					<list>6</list>
+					<list>7</list>
+					<list>8</list>
+					<list>9</list>
+					<list>0</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>7</number>
+					<equal></equal>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 住所 -->
+	<checkItem>
+		<!-- ◆住所の漢字（全角のみ（全角空白可）256文字以内　必須入力） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/連絡先情報/住所</xpath>
+		<errtag>住所</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<inputData>
+				<fullAllChar></fullAllChar>
+				<specifiedLetter>
+					<list>　</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<checkItem>
+		<!-- ◆住所のフリガナ（全角のみ（全角空白可）256文字以内　必須入力） -->
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/連絡先情報/住所フリガナ</xpath>
+		<errtag>住所フリガナ</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<inputData>
+				<fullKanaChar></fullKanaChar>
+				<specifiedLetter>
+					<list>　</list>
+					<list>ー</list>
+					<list>－</list>
+					<list>１</list>
+					<list>２</list>
+					<list>３</list>
+					<list>４</list>
+					<list>５</list>
+					<list>６</list>
+					<list>７</list>
+					<list>８</list>
+					<list>９</list>
+					<list>０</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- ◆電話番号（電話番号チェック） -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/連絡先情報/電話番号</xpath>
+		<errtag>電話番号</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<inputData>
+				<tel></tel>
+			</inputData>
+			<char>
+				<range>
+					<number>20</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- FAX番号（電話番号チェック） -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/連絡先情報/FAX番号</xpath>
+		<errtag>FAX番号</errtag>
+		<inputCheck>
+			<inputData>
+				<tel></tel>
+			</inputData>
+			<char>
+				<range>
+					<number>20</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- ◆電子メールアドレス（メールアドレスチェック） -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/連絡先情報/電子メールアドレス</xpath>
+		<errtag>電子メールアドレス</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<inputData>
+				<mail></mail>
+			</inputData>
+			<char>
+				<range>
+					<number>128</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- ◆提出先名称（表示されている場合、提出先識別子をダミーで入れてもらい、必須入力のチェックを行う） -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/提出先情報/提出先名称</xpath>
+		<errtag>提出先名称</errtag>
+		<inputCheck>
+			<omitDisabled/>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/提出先情報/提出先識別子</xpath>
+				<errtag>提出先識別子</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+	</checkItem>
+
+	<!--　手数料情報　-->
+	<!-- 略科目名1の振込金額（表示されている場合、必須入力 && 数値内容チェック0以上の整数のみ） -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/手数料情報/手数料1/振込金額</xpath>
+		<errtag>振込金額1</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<numerical>
+				<intDigit>
+					<number>11</number>
+					<within></within>
+				</intDigit>
+				<decimalDigit>
+					<number>0</number>
+					<within></within>
+				</decimalDigit>
+				<point>
+					<value>0</value>
+					<equal></equal>
+					<moreThan></moreThan>
+				</point>
+			</numerical>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<or></or>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/手数料情報/手数料1/手数料識別子</xpath>
+				<errtag>手数料識別子1</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 略科目名2の振込金額（表示されている場合、必須入力 && 数値内容チェック0以上の整数のみ） -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/手数料情報/手数料2/振込金額</xpath>
+		<errtag>振込金額2</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<numerical>
+				<intDigit>
+					<number>11</number>
+					<within></within>
+				</intDigit>
+				<decimalDigit>
+					<number>0</number>
+					<within></within>
+				</decimalDigit>
+				<point>
+					<value>0</value>
+					<equal></equal>
+					<moreThan></moreThan>
+				</point>
+			</numerical>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<or></or>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/手数料情報/手数料2/手数料識別子</xpath>
+				<errtag>手数料識別子2</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 略科目名3の振込金額（表示されている場合、必須入力 && 数値内容チェック0以上の整数のみ） -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/手数料情報/手数料3/振込金額</xpath>
+		<errtag>振込金額3</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<numerical>
+				<intDigit>
+					<number>11</number>
+					<within></within>
+				</intDigit>
+				<decimalDigit>
+					<number>0</number>
+					<within></within>
+				</decimalDigit>
+				<point>
+					<value>0</value>
+					<equal></equal>
+					<moreThan></moreThan>
+				</point>
+			</numerical>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<or></or>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/手数料情報/手数料3/手数料識別子</xpath>
+				<errtag>手数料識別子3</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 略科目名4の振込金額（表示されている場合、必須入力 && 数値内容チェック0以上の整数のみ） -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/手数料情報/手数料4/振込金額</xpath>
+		<errtag>振込金額4</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<numerical>
+				<intDigit>
+					<number>11</number>
+					<within></within>
+				</intDigit>
+				<decimalDigit>
+					<number>0</number>
+					<within></within>
+				</decimalDigit>
+				<point>
+					<value>0</value>
+					<equal></equal>
+					<moreThan></moreThan>
+				</point>
+			</numerical>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<or></or>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/手数料情報/手数料4/手数料識別子</xpath>
+				<errtag>手数料識別子4</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 略科目名5の振込金額（表示されている場合、必須入力 && 数値内容チェック0以上の整数のみ） -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/手数料情報/手数料5/振込金額</xpath>
+		<errtag>振込金額5</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<numerical>
+				<intDigit>
+					<number>11</number>
+					<within></within>
+				</intDigit>
+				<decimalDigit>
+					<number>0</number>
+					<within></within>
+				</decimalDigit>
+				<point>
+					<value>0</value>
+					<equal></equal>
+					<moreThan></moreThan>
+				</point>
+			</numerical>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<or></or>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/手数料情報/手数料5/手数料識別子</xpath>
+				<errtag>手数料識別子5</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 略科目名6の振込金額（表示されている場合、必須入力 && 数値内容チェック0以上の整数のみ） -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/手数料情報/手数料6/振込金額</xpath>
+		<errtag>振込金額6</errtag>
+		<inputCheck>
+			<omitDisabled/>
+			<numerical>
+				<intDigit>
+					<number>11</number>
+					<within></within>
+				</intDigit>
+				<decimalDigit>
+					<number>0</number>
+					<within></within>
+				</decimalDigit>
+				<point>
+					<value>0</value>
+					<equal></equal>
+					<moreThan></moreThan>
+				</point>
+			</numerical>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<or></or>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/手数料情報/手数料6/手数料識別子</xpath>
+				<errtag>手数料識別子6</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 府省照会情報 -->
+	<!-- 府省照会1の府省照会情報(表示されている場合、必須入力) -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/府省照会情報/府省照会1/府省照会情報</xpath>
+		<errtag>府省照会1</errtag>
+		<inputCheck>
+			<omitDisabled/>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/府省照会情報/府省照会1/府省照会情報ラベル</xpath>
+				<errtag>府省照会1/府省照会情報ラベル</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 府省照会2の府省照会情報(表示されている場合、必須入力) -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/府省照会情報/府省照会2/府省照会情報</xpath>
+		<errtag>府省照会2</errtag>
+		<inputCheck>
+			<omitDisabled/>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/府省照会情報/府省照会2/府省照会情報ラベル</xpath>
+				<errtag>府省照会2/府省照会情報ラベル</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 府省照会3の府省照会情報(表示されている場合、必須入力) -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/府省照会情報/府省照会3/府省照会情報</xpath>
+		<errtag>府省照会3</errtag>
+		<inputCheck>
+			<omitDisabled/>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/府省照会情報/府省照会3/府省照会情報ラベル</xpath>
+				<errtag>府省照会3/府省照会情報ラベル</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 府省照会4の府省照会情報(表示されている場合、必須入力) -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/府省照会情報/府省照会4/府省照会情報</xpath>
+		<errtag>府省照会4</errtag>
+		<inputCheck>
+			<omitDisabled/>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/府省照会情報/府省照会4/府省照会情報ラベル</xpath>
+				<errtag>府省照会4/府省照会情報ラベル</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 府省照会5の府省照会情報(表示されている場合、必須入力) -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/府省照会情報/府省照会5/府省照会情報</xpath>
+		<errtag>府省照会5</errtag>
+		<inputCheck>
+			<omitDisabled/>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/府省照会情報/府省照会5/府省照会情報ラベル</xpath>
+				<errtag>府省照会5/府省照会情報ラベル</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 府省照会6の府省照会情報(表示されている場合、必須入力) -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/府省照会情報/府省照会6/府省照会情報</xpath>
+		<errtag>府省照会6</errtag>
+		<inputCheck>
+			<omitDisabled/>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/府省照会情報/府省照会6/府省照会情報ラベル</xpath>
+				<errtag>府省照会6/府省照会情報ラベル</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 府省照会7の府省照会情報(表示されている場合、必須入力) -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/府省照会情報/府省照会7/府省照会情報</xpath>
+		<errtag>府省照会7</errtag>
+		<inputCheck>
+			<omitDisabled/>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/府省照会情報/府省照会7/府省照会情報ラベル</xpath>
+				<errtag>府省照会7/府省照会情報ラベル</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 府省照会8の府省照会情報(表示されている場合、必須入力) -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/府省照会情報/府省照会8/府省照会情報</xpath>
+		<errtag>府省照会8</errtag>
+		<inputCheck>
+			<omitDisabled/>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/府省照会情報/府省照会8/府省照会情報ラベル</xpath>
+				<errtag>府省照会8/府省照会情報ラベル</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 府省照会9の府省照会情報(表示されている場合、必須入力) -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/府省照会情報/府省照会9/府省照会情報</xpath>
+		<errtag>府省照会9</errtag>
+		<inputCheck>
+			<omitDisabled/>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/府省照会情報/府省照会9/府省照会情報ラベル</xpath>
+				<errtag>府省照会9/府省照会情報ラベル</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 府省照会10の府省照会情報(表示されている場合、必須入力) -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/府省照会情報/府省照会10/府省照会情報</xpath>
+		<errtag>府省照会10</errtag>
+		<inputCheck>
+			<omitDisabled/>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/府省照会情報/府省照会10/府省照会情報ラベル</xpath>
+				<errtag>府省照会10/府省照会情報ラベル</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!-- 委任登録票ファイル名称チェック -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票ファイル名称[1]</xpath>
+		<errtag>委任登録票のファイル名称</errtag>
+		<inputCheck>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票名称[1]</xpath>
+				<errtag>委任登録票名称</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+	</checkItem>
+
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票ファイル名称[2]</xpath>
+		<errtag>委任登録票のファイル名称</errtag>
+		<inputCheck>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票名称[2]</xpath>
+				<errtag>委任登録票名称</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+	</checkItem>
+
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票ファイル名称[3]</xpath>
+		<errtag>委任登録票のファイル名称</errtag>
+		<inputCheck>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票名称[3]</xpath>
+				<errtag>委任登録票名称</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+	</checkItem>
+
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票ファイル名称[4]</xpath>
+		<errtag>委任登録票のファイル名称</errtag>
+		<inputCheck>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票名称[4]</xpath>
+				<errtag>委任登録票名称</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+	</checkItem>
+
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票ファイル名称[5]</xpath>
+		<errtag>委任登録票のファイル名称</errtag>
+		<inputCheck>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票名称[5]</xpath>
+				<errtag>委任登録票名称</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+	</checkItem>
+
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票ファイル名称[6]</xpath>
+		<errtag>委任登録票のファイル名称</errtag>
+		<inputCheck>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票名称[6]</xpath>
+				<errtag>委任登録票名称</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+	</checkItem>
+
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票ファイル名称[7]</xpath>
+		<errtag>委任登録票のファイル名称</errtag>
+		<inputCheck>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票名称[7]</xpath>
+				<errtag>委任登録票名称</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+	</checkItem>
+
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票ファイル名称[8]</xpath>
+		<errtag>委任登録票のファイル名称</errtag>
+		<inputCheck>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票名称[8]</xpath>
+				<errtag>委任登録票名称</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+	</checkItem>
+
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票ファイル名称[9]</xpath>
+		<errtag>委任登録票のファイル名称</errtag>
+		<inputCheck>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票名称[9]</xpath>
+				<errtag>委任登録票名称</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+	</checkItem>
+
+	<checkItem>
+		<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票ファイル名称[10]</xpath>
+		<errtag>委任登録票のファイル名称</errtag>
+		<inputCheck>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/管理情報/申請者連絡先情報/委任登録票添付情報/委任登録票名称[10]</xpath>
+				<errtag>委任登録票名称</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+	</checkItem>
+
+	<!-- 添付書類名の保存場所 -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/添付書類属性情報/添付書類名称</xpath>
+		<errtag>添付書類の名称</errtag>
+		<inputCheck>
+			<char>
+				<range>
+					<number>256</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+	<!--　部分補正時の通信欄（全角のみ（全角空白,改行可）1024文字以内）  -->
+	<checkItem>
+		<xpath>/DataRoot/構成情報/通信欄</xpath>
+		<errtag>補正内容</errtag>
+		<inputCheck>
+			<inputData>
+				<fullAllChar></fullAllChar>
+				<specifiedLetter>
+					<list>　</list>
+					<list>\n</list>
+				</specifiedLetter>
+			</inputData>
+			<char>
+				<range>
+					<number>1024</number>
+					<within></within>
+				</range>
+			</char>
+		</inputCheck>
+		<correlationCheckItem>
+			<logic>
+				<and></and>
+			</logic>
+			<condition>
+				<xpath>/DataRoot/構成情報/通信欄</xpath>
+				<errtag>補正内容</errtag>
+				<inputCheck>
+					<omitDisabled/>
+				</inputCheck>
+			</condition>
+		</correlationCheckItem>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+	
+	<!-- 法人番号 -->
+	<checkItem>
+		<xpath>/DataRoot/その他/法人番号</xpath>
+		<errtag>法人番号</errtag>
+		<inputCheck>
+			<corporate-number/>
+		</inputCheck>
+		<errorChangeBackColor></errorChangeBackColor>
+	</checkItem>
+
+</checkRoot>

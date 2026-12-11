@@ -43,3 +43,13 @@ SECURITY_NOTES.md
 *.bak
 *~
 *.tmp
+
+# 仮想環境
+venv/
+.venv/
+
+# e-Gov試作：試し材料へのリンク（客様事務所の実データ・リポに入れない）
+tests/.egov_sample
+
+# 竹：状況管理の保存先（事業所ごとの進み具合・実データ）
+kyotei_status*.json
