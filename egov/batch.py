@@ -29,8 +29,46 @@ EDIT_FIELDS = {
     "事業場名": "biz.name", "事業場の住所": "biz.addr", "事業場の電話": "biz.tel", "郵便番号": "biz.zip",
     "使用者の職名": "biz.ownerTitle", "使用者の氏名": "biz.ownerName", "使用者の氏名フリガナ": "biz.ownerKana",
     "住所フリガナ": "biz.addrKana",
+    # 前年ZIPが無い・協定書の人数が手書きの時に、ここで入れられるように（2026-12-15 受領の見本で行き止まりになった欄）
+    "労働保険番号": "lh", "事業の種類(番号)": "jigyo", "健康福祉措置(番号)": "sp.meas",
+    "時間外の人数(行の順)": "ot.*.n", "休日の人数(行の順)": "hol.*.n",
+    "1年変形の事業の種類": "h.jigyoText", "1年変形の常時使用する労働者数": "h.joji", "1年変形の該当労働者数": "h.gaito",
 }
 MANUAL_KEYS = ("seiritsu", "todokede", "repTitle", "repName", "senshutsu")
+_SEP = re.compile(r"[,，、・\s]+")
+
+
+def _get(M, path):
+    """モデルの値を画面の文字にする。行の欄（ot.*.n）は「13,5」、措置は「4,6,7」。無い欄は None。"""
+    if ".*." in path:
+        lst, key = path.split(".*.")
+        rows = M.get(lst) or []
+        return ",".join("" if r.get(key) in (None, "") else str(r.get(key)) for r in rows) if rows else None
+    obj = M
+    for p in path.split("."):
+        obj = obj.get(p) if isinstance(obj, dict) else None
+    if path == "sp.meas" and isinstance(obj, list):
+        return ",".join(str(x) for x in obj)
+    return obj
+
+
+def _to_overrides(M, path, text) -> dict:
+    """画面の文字 → apply_manual に渡す {場所: 値}。モデルに無い欄（特別条項なしの措置・1年変形なしの欄）は何もしない。"""
+    if ".*." in path:
+        lst, key = path.split(".*.")
+        rows = M.get(lst) or []
+        out = {}
+        for i, v in enumerate(text.split(",") if "," in text else _SEP.split(text)):
+            v = v.strip()
+            if i < len(rows) and v.isdigit():
+                out[f"{lst}.{i}.{key}"] = int(v)
+        return out
+    head = path.split(".")[0]
+    if head in ("sp", "h") and not M.get(head):
+        return {}
+    if path == "sp.meas":
+        return {path: sorted({int(x) for x in _SEP.split(text) if x.isdigit() and 1 <= int(x) <= len(core.MEASURE_TAGS)})}
+    return {path: text}
 SENSHUTSU_LABEL = {k: f"{k}:{v}" for k, v in core.SENSHUTSU_TXT.items()}
 
 
@@ -244,9 +282,7 @@ def current_values(case: Case) -> dict:
     M = case.model or {}
     out = {}
     for lab, path in EDIT_FIELDS.items():
-        obj = M
-        for p in path.split("."):
-            obj = obj.get(p) if isinstance(obj, dict) else None
+        obj = _get(M, path)
         out[lab] = "" if obj is None else str(obj)
     return out
 
@@ -287,7 +323,7 @@ def build(case: Case, office: dict, shohyo: FileIn | None, today: dt.date, edits
         if path in MANUAL_KEYS:
             manual[path] = v
         else:
-            overrides[path] = v
+            overrides.update(_to_overrides(M, path, v))
     if overrides:
         manual["overrides"] = overrides
     core.apply_manual(M, manual)

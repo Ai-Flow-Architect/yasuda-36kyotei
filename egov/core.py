@@ -545,12 +545,8 @@ def build_model(Wd, J, prevs, kyoku_default, today, no_date_shift=False):
             ys = [leaf(ph, f'対象期間の起算年月日/{k}') for k in ('年', '月', '日')]
             x["oldStart"] = [int(v) for v in ys] if all(v and v.isdigit() for v in ys) else None
             src.update({"hjigyo": '前年ZIP', "hjoji": '前年ZIP', "hgaito": '前年ZIP', "hold": '前年ZIP'})
-        if ph is None and not x["gaito"]:
-            # 前年ZIPが無い時だけ：協定書の時間外の表「②1年単位の変形労働時間制により労働する労働者」の人数の合計で仮置き（画面で確認）。
-            # 同じ人が複数の行に出る協定書では多めになるため、印は「推定」
-            ns = [o["n"] for o in M["ot"] if o["kubun"] == '②' and isinstance(o["n"], int)]
-            if ns and sum(ns) > 0:
-                x["gaito"], src["hgaito"] = str(sum(ns)), '推定'
+        M["h"] = x
+        estimate_gaito(M)
         if ph is not None and leaf(ph, '労働時間が最も長い週の労働時間数/時間'):
             x["weekH"] = leaf(ph, '労働時間が最も長い週の労働時間数/時間')
             x["weekM"] = leaf(ph, '労働時間が最も長い週の労働時間数/分') or 0
@@ -576,7 +572,23 @@ def apply_manual(M, manual: dict):
         for p in ks[:-1]:
             obj = obj[int(p)] if isinstance(obj, list) else obj[p]
         obj[ks[-1]] = v
+    estimate_gaito(M)  # 手書きの人数を画面で入れた後にも、1年変形の該当労働者数を埋める
     return M
+
+
+def estimate_gaito(M):
+    """1年変形の「該当労働者数」が空で前年ZIPから来ていない時だけ、時間外の表「②1年単位の変形労働時間制により労働する労働者」の
+    人数の合計で仮置き（画面で確認）。同じ人が複数の行に出る協定書では多めになるため、印は「推定」。"""
+    x = M.get("h")
+    if not x or x.get("gaito") not in (None, '') or M["src"].get("hgaito") == '前年ZIP':
+        return
+    ns = []
+    for o in M["ot"]:
+        n = o["n"]
+        if o["kubun"] == '②' and (isinstance(n, int) or (isinstance(n, str) and n.isdigit())):
+            ns.append(int(n))
+    if ns and sum(ns) > 0:
+        x["gaito"], M["src"]["hgaito"] = str(sum(ns)), '推定'
 
 
 # ---------------- 様式XML ----------------
@@ -958,6 +970,10 @@ def law_check(M, today):
                 E.append(f"時間外{i + 1}行目の1箇月{o['m1']}時間が限度時間{lm}時間を超える")
             if o["y1"] is not None and o["y1"] > ly:
                 E.append(f"時間外{i + 1}行目の1年{o['y1']}時間が限度時間{ly}時間を超える")
+        for i, h in enumerate(M["hol"]):
+            # 協定書の人数が空欄（印刷後に手書きする協定書がある＝2026-12-15 受領の見本）でも届に空で出さない
+            if h["n"] == '' or h["n"] is None:
+                E.append(f"休日労働{i + 1}行目の労働者数が未入力")
         if len([o for o in M["ot"] if o["kubun"] == '①']) > 4 or len([o for o in M["ot"] if o["kubun"] == '②']) > 4:
             E.append('時間外労働の行が4行を超える（e-Govは各区分4行まで。協定書を添付し主要な行を入力）')
         if M["kind"] == '特別':

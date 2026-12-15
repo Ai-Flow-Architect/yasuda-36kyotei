@@ -1,7 +1,8 @@
 """特別条項付き（様式9号の2）と1年変形（様式4号）の照合試験（2026-12-15 受領の保存ZIP）。
 
 照合先＝客様が顧問先1社の分を提出した時の e-Gov 保存ZIP（36協定＝特別条項付き・1年変形の2つ）。
-入力の Word は受領物に無いため、署名済みスキャンの文面と表をそのまま写した再現Wordを使う（egov_sample2 の説明）。
+入力の Word は受領物に無いため、客様の本物の協定書Word（同じ雛形の系統）を土台に、署名済みスキャンの活字部分を写した
+再現Wordを使う。スキャンで手書きの欄（労働者数・日付・労働者代表）は本物と同じく空欄＝画面で人が入れる（egov_sample2 の説明）。
 材料が無い環境では照合試験は飛ばす（単体試験は常に走る）。
 """
 from __future__ import annotations
@@ -12,7 +13,8 @@ import io
 import pytest
 from docx import Document
 
-from egov import build, core
+from egov import batch, build, core
+from egov.batch import Case, FileIn
 from egov.office_from_tool import office_from_tool
 from egov.word_reader import parse_word
 
@@ -24,23 +26,34 @@ P1 = S1.paths()
 need = pytest.mark.skipif(P is None or P1 is None, reason="試し材料（EGOV_SAMPLE2_DIR / EGOV_SAMPLE_DIR）が無い")
 TODAY = dt.date(2026, 12, 4)  # 届出日（協定の成立日と同じ日）
 F_GEN, F_SP, F_H = "495013320677030392", "495013320677030402", "495013309667023097"
+HANDWRITTEN = {"ot.0.n": 13, "hol.0.n": 13}  # スキャンで手書きの人数（画面で人が入れる値）
 
 
-def _run(tmp_path, with_prev_values: bool):
-    e36, eH = S1.read_zip_entries(P["exp36"]), S1.read_zip_entries(P["expH"])
+def _exp():
+    return {"36協定": S1.read_zip_entries(P["exp36"]), "1年変形": S1.read_zip_entries(P["expH"])}
+
+
+def _attach(tmp_path, exp):
     att = {}
-    for key, ents, word in (("k36", e36, "協定書"), ("cal", eH, "カレンダー"), ("shohyo", e36, "証票")):
-        n, b = S.attach_of(ents, word)
+    for key, lab, word in (("k36", "36協定", "協定書"), ("cal", "1年変形", "カレンダー"), ("shohyo", "36協定", "証票")):
+        n, b = S.attach_of(exp[lab], word)
         (tmp_path / n).write_bytes(b)
         att[key] = tmp_path / n
+    return att
+
+
+def _jig():
     J = S.jig_from_expected(P["exp36"])
     J["監督署名"] = "古河"  # 社労夢CSVの「監督署名」欄（前年ZIPが無いため）
-    manual = S.manual_from_expected(P["exp36"])
-    if with_prev_values:
-        manual["overrides"] = S.prev_values_from_expected(P["exp36"], P["expH"])
-    R = build.run([P["word"]], [], J, manual, att, office_from_tool(P1["tool"]), TODAY)
+    return J
+
+
+def _run(tmp_path, overrides):
+    exp = _exp()
+    manual = {**S.manual_from_expected(P["exp36"]), "overrides": overrides}
+    R = build.run([P["word"]], [], _jig(), manual, _attach(tmp_path, exp), office_from_tool(P1["tool"]), TODAY)
     got = {lab: S1.read_zip_entries(next(v for k, v in R.zips.items() if lab in k)) for lab in ("36協定", "1年変形")}
-    return R, got, {"36協定": e36, "1年変形": eH}
+    return R, got, exp
 
 
 def _leaves(xml: bytes):
@@ -53,43 +66,73 @@ def _diff(a: bytes, b: bytes):
     return sorted(p.split("/", 2)[-1] for p in set(la) | set(lb) if la.get(p) != lb.get(p))
 
 
-@need
-def test_same_content_when_prev_values_given(tmp_path):
-    """前年ZIPから写す値を同じく渡せば、様式XML3枚・kousei.xml 2つ・添付は提出物と同じ中身になる。
-
-    違いは①様式XMLの末尾の改行1つ（提出物は e-Gov で保存し直したZIP＝客様ツールは末尾に改行を付けない。XMLとしては同一）
-    ②委任状PDF（書体の違い・別の試験で寸法を確認済み）だけ。
-    """
-    R, got, exp = _run(tmp_path, True)
-    assert not [e for e in R.E if e.startswith("e-Govチェック")], R.E
+def _assert_same(got, exp, allow=None):
+    """様式XMLは末尾の改行1つを除いて一致（提出物は e-Gov で保存し直したZIP＝XMLとしては同一）。allow＝差があってよい欄（様式ID→欄の接頭語）。"""
     for lab in ("36協定", "1年変形"):
         assert sorted(got[lab]) == sorted(exp[lab]), f"{lab}：ZIPの中のファイル構成が違う"
         for k, v in exp[lab].items():
             if k.endswith("提出代行証明書.pdf"):
-                continue
+                continue  # 書体の違い（寸法は test_egov_zip で確認）
             if k.endswith("_01.xml"):
-                assert got[lab][k].rstrip(b"\n") == v.rstrip(b"\n"), f"{lab}：{k} {_diff(v, got[lab][k])}"
+                d = _diff(v, got[lab][k])
+                ok = [p for p in d if allow and any(p.startswith(a) for a in allow.get(k.split("/")[-1][:18], ()))]
+                assert d == ok, f"{lab}：{k} {sorted(set(d) - set(ok))}"
+                if not d:
+                    assert got[lab][k].rstrip(b"\n") == v.rstrip(b"\n"), f"{lab}：{k} 書式の違い"
             else:
                 assert got[lab][k] == v, f"{lab}：不一致 {k}"
-    # 特別条項の2枚目と kousei.xml は末尾まで1バイトも違わない
-    sp = next(k for k in exp["36協定"] if k.endswith(f"{F_SP}_01.xml"))
-    assert got["36協定"][sp] == exp["36協定"][sp]
 
 
 @need
-def test_without_prev_only_prev_fields_are_blank(tmp_path):
-    """前年ZIPが無い時に空くのは、前年ZIPにしか無い欄だけ（協定書から読む欄は全部一致）。画面のエラーで知らせる。"""
-    R, got, exp = _run(tmp_path, False)
-    k = lambda lab, fid: next(x for x in exp[lab] if x.endswith(f"{fid}_01.xml"))  # noqa: E731
-    d_gen = _diff(exp["36協定"][k("36協定", F_GEN)], got["36協定"][k("36協定", F_GEN)])
-    d_sp = _diff(exp["36協定"][k("36協定", F_SP)], got["36協定"][k("36協定", F_SP)])
-    d_h = _diff(exp["1年変形"][k("1年変形", F_H)], got["1年変形"][k("1年変形", F_H)])
-    assert all(p.startswith(("労働保険番号/", "事業の種類/")) for p in d_gen) and d_gen, d_gen
-    assert all("健康及び福祉を確保するための措置/チェックボックス" in p for p in d_sp) and len(d_sp) == 3, d_sp
-    assert all(p.startswith(("旧協定の", "事業の種類", "常時使用する労働者数")) for p in d_h), d_h
-    assert "該当労働者数" not in d_h, "該当労働者数は協定書の②の人数から推定して一致すること"
-    for msg in ("労働保険番号が未入力", "事業の種類が未選択", "健康福祉確保措置が未選択"):
-        assert msg in R.E, R.E
+def test_same_content_when_prev_values_and_handwritten_counts_given(tmp_path):
+    """前年ZIPから写す値と手書きの人数を同じく入れれば、様式XML3枚・kousei.xml 2つ・添付は提出物と同じ中身になる。"""
+    R, got, exp = _run(tmp_path, {**S.prev_values_from_expected(P["exp36"], P["expH"]), **HANDWRITTEN})
+    assert not [e for e in R.E if e.startswith("e-Govチェック")], R.E
+    assert R.E == [], R.E
+    _assert_same(got, exp)
+    sp = next(k for k in exp["36協定"] if k.endswith(f"{F_SP}_01.xml"))
+    assert got["36協定"][sp] == exp["36協定"][sp], "特別条項の2枚目は末尾まで1バイトも違わない"
+
+
+@need
+def test_handwritten_counts_are_blank_and_flagged(tmp_path):
+    """本物の協定書は人数が手書き＝Wordでは空欄。届に空で出さないよう、時間外・休日の両方をエラーで知らせる。"""
+    W = parse_word(P["word"].read_bytes(), P["word"].name)
+    assert W["ot"]["rows"][0]["n"] is None and W["hol"][0]["n"] is None
+    R, got, exp = _run(tmp_path, S.prev_values_from_expected(P["exp36"], P["expH"]))
+    assert "時間外1行目の労働者数が未入力" in R.E and "休日労働1行目の労働者数が未入力" in R.E, R.E
+    _assert_same(got, exp, allow={F_GEN: ("休日労働1/労働者数", "時間外労働/"), F_SP: ("一行目/労働者数",)})
+
+
+@need
+def test_screen_path_without_prev_zip(tmp_path):
+    """画面の経路（確認表に値を入れてZIPを作る）・前年ZIPなし：人が入れるのは表の欄だけ。
+    該当労働者数は入れた人数から推定。違いが残るのは前年ZIPにしか無い「旧協定」の欄だけ（e-Gov の必須ではない）。"""
+    exp = _exp()
+    att = _attach(tmp_path, exp)
+    office = office_from_tool(P1["tool"])
+    J = _jig()
+    case = Case(key="x", record={"事業所番号": "0001", "事業所名": J["事業所名"]},
+                words=[FileIn(P["word"].name, P["word"].read_bytes())],
+                signed=[FileIn(att[k].name, att[k].read_bytes()) for k in ("k36", "cal")])
+    batch.prepare(case, office, TODAY, jig_all=[J])
+    assert case.model is not None, case.problems
+    v = batch.current_values(case)
+    assert v["時間外の人数(行の順)"] == "" and v["休日の人数(行の順)"] == ""
+    m = S.manual_from_expected(P["exp36"])
+    pv = S.prev_values_from_expected(P["exp36"], P["expH"])
+    edits = {"成立日": m["seiritsu"], "届出日": m["todokede"], "労働者代表の職名": m["repTitle"], "労働者代表の氏名": m["repName"],
+             "選出方法": m["senshutsu"], "時間外の人数(行の順)": "13", "休日の人数(行の順)": "13",
+             "労働保険番号": pv["lh"], "事業の種類(番号)": pv["jigyo"], "健康福祉措置(番号)": "4,6,7",
+             "1年変形の事業の種類": pv["h.jigyoText"], "1年変形の常時使用する労働者数": pv["h.joji"]}
+    shohyo = FileIn(att["shohyo"].name, att["shohyo"].read_bytes())
+    R = batch.build(case, office, shohyo, TODAY, edits=edits, jig_all=[J])
+    assert R.E == [], R.E
+    assert R.model["h"]["gaito"] == "13" and R.model["src"]["hgaito"] == "推定"
+    got = {lab: S1.read_zip_entries(next(v for k, v in R.zips.items() if lab in k)) for lab in ("36協定", "1年変形")}
+    _assert_same(got, exp, allow={F_H: ("旧協定の",)})
+    d_h = _diff(*(x[next(k for k in exp["1年変形"] if k.endswith(f"{F_H}_01.xml"))] for x in (exp["1年変形"], got["1年変形"])))
+    assert d_h and all(p.startswith("旧協定の") for p in d_h), d_h
 
 
 @need
@@ -228,3 +271,36 @@ def test_unit_overtime_row_in_monthly_table_not_added():
                          [["月"] + MONTHS, ["日数"] + ["20"] * 12, ["時間"] + ["150"] * 12, ["時間外労働"] + ["45"] * 12]])
     H = parse_word(data, "x.docx")["henkei"]
     assert (H["tableDays"], H["tableHours"]) == (240, 1800)
+
+
+# ---------------- 画面で入れる欄（12/15 追加）の単体 ----------------
+def _model_for_edit():
+    data = _docx(HEAD + ["1日の所定労働時間は8時間とする。",
+                         [["", "時間外労働をさせる必要のある具体的事由", "業務の種類", "労働者数", "1日", "1ヶ月", "1年", "期間"],
+                          ["②1年単位の変形労働時間制により労働する労働者", "受注の集中", "製造", "　人", "3時間", "42時間", "320時間", ""],
+                          ["②", "臨時の業務", "検査", "　人", "2時間", "30時間", "300時間", ""]]])
+    return core.build_model(parse_word(data, "x.docx"), {"事業所名": "甲野工業"}, [], "", TODAY)
+
+
+def test_unit_screen_counts_by_row_order():
+    M = _model_for_edit()
+    assert batch._get(M, "ot.*.n") == ","
+    ov = batch._to_overrides(M, "ot.*.n", "13、5")
+    assert ov == {"ot.0.n": 13, "ot.1.n": 5}
+    assert batch._to_overrides(M, "ot.*.n", ",5") == {"ot.1.n": 5}, "空けた行は触らない"
+    assert batch._to_overrides(M, "ot.*.n", "1,2,3") == {"ot.0.n": 1, "ot.1.n": 2}, "行より多い数は捨てる"
+    core.apply_manual(M, {"overrides": ov})
+    assert batch._get(M, "ot.*.n") == "13,5"
+    assert (M["h"]["gaito"], M["src"]["hgaito"]) == ("18", "推定"), "人数を入れた後に該当労働者数を推定"
+
+
+def test_unit_screen_measures_and_missing_sections():
+    M = _model_for_edit()
+    assert M["sp"] is None
+    assert batch._to_overrides(M, "sp.meas", "4,6,7") == {}, "特別条項なしの協定書では措置を触らない"
+    M["sp"] = {"meas": []}
+    assert batch._to_overrides(M, "sp.meas", "7、4，6 99") == {"sp.meas": [4, 6, 7]}, "範囲外の番号は捨て、並べ替える"
+    M["sp"]["meas"] = [4, 6, 7]
+    assert batch._get(M, "sp.meas") == "4,6,7"
+    del M["h"]
+    assert batch._to_overrides(M, "h.joji", "13") == {}, "1年変形なしの協定書では1年変形の欄を触らない"
