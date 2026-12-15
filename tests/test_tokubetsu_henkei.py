@@ -172,3 +172,59 @@ def test_unit_special_measures_in_following_article_still_read():
                          "第９条　その他"])
     sp = parse_word(data, "x.docx")["sp"]
     assert sp["measures"] == [1, 6] and len(sp["mtext"]) == 2
+
+
+# ---------------- 検査役の指摘（2026-12-15）の再発防止 ----------------
+MONTHS = [f"{m}月" for m in range(1, 13)]
+
+
+def test_unit_total_column_not_double_counted():
+    """指摘1：月別の表に「合計」の列があっても2倍にしない（新型・旧型とも）。"""
+    new = _docx(HEAD + ["1日の所定労働時間は7時間30分とする。",
+                        [["月"] + MONTHS + ["合計"], ["日数"] + ["20"] * 12 + ["240"], ["時間(7.5h／月)"] + ["150"] * 12 + ["1800"]]])
+    H = parse_word(new, "x.docx")["henkei"]
+    assert (H["tableDays"], H["tableHours"]) == (240, 1800)
+    old = _docx(HEAD + ["1日の所定労働時間は8時間とする。",
+                        [[""] + MONTHS + ["年間合計"], ["所定労働日数"] + ["20"] * 12 + ["240"], ["所定労働時間"] + ["160"] * 12 + ["1920"]]])
+    H = parse_word(old, "x.docx")["henkei"]
+    assert (H["tableDays"], H["tableHours"]) == (240, 1920)
+
+
+def test_unit_overtime_monthly_table_not_taken_as_henkei():
+    """指摘2：「時間外労働」の月別の表を1年変形の表として読まない。"""
+    data = _docx(HEAD + ["1日の所定労働時間は7時間30分とする。", [["区分"] + MONTHS, ["時間外労働"] + ["45"] * 12]])
+    H = parse_word(data, "x.docx")["henkei"]
+    assert "tableHours" not in H and not H.get("days")
+
+
+def test_unit_old_style_ignores_other_rows():
+    """指摘3：旧型の表は「所定労働日数／所定労働時間」の行だけを足す（「労働時間」の行を混ぜない）。"""
+    data = _docx(HEAD + ["1日の所定労働時間は8時間とする。",
+                         [[""] + MONTHS, ["所定労働日数"] + ["20"] * 12, ["所定労働時間"] + ["160"] * 12, ["労働時間"] + ["1"] * 12]])
+    H = parse_word(data, "x.docx")["henkei"]
+    assert H["tableHours"] == 1920
+
+
+def test_unit_measures_under_article_without_keyword_are_read():
+    """指摘4：「第9条（面接指導）」のように措置の語を含まない条の下の列挙も読む。"""
+    data = _docx(HEAD + [SP, "第９条（面接指導）", "(1)　医師による面接指導", "(2)　代償休日の付与", "第１０条　その他"])
+    sp = parse_word(data, "x.docx")["sp"]
+    assert sp["measures"] == [1, 4]
+
+
+def test_unit_gaito_estimate_only_without_prev():
+    """指摘5・6：前年ZIPが無い時だけ②の人数で推定（印は推定）。前年ZIPありの時は core の ph is None の条件で上書きしない。"""
+    data = _docx(HEAD + ["1日の所定労働時間は8時間とする。",
+                         [["", "時間外労働をさせる必要のある具体的事由", "業務の種類", "労働者数", "1日", "1ヶ月", "1年", "期間"],
+                          ["②1年単位の変形労働時間制により労働する労働者", "受注の集中", "製造", "5人", "3時間", "42時間", "320時間", ""]]])
+    W = parse_word(data, "x.docx")
+    M = core.build_model(W, {"事業所名": "甲野工業"}, [], "", TODAY)
+    assert (M["h"]["gaito"], M["src"]["hgaito"]) == ("5", "推定")
+
+
+def test_unit_overtime_row_in_monthly_table_not_added():
+    """指摘2の続き：日数の行がある表でも「時間外労働」の行は時間に足さない。"""
+    data = _docx(HEAD + ["1日の所定労働時間は7時間30分とする。",
+                         [["月"] + MONTHS, ["日数"] + ["20"] * 12, ["時間"] + ["150"] * 12, ["時間外労働"] + ["45"] * 12]])
+    H = parse_word(data, "x.docx")["henkei"]
+    assert (H["tableDays"], H["tableHours"]) == (240, 1800)

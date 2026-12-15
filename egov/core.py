@@ -545,10 +545,11 @@ def build_model(Wd, J, prevs, kyoku_default, today, no_date_shift=False):
             ys = [leaf(ph, f'対象期間の起算年月日/{k}') for k in ('年', '月', '日')]
             x["oldStart"] = [int(v) for v in ys] if all(v and v.isdigit() for v in ys) else None
             src.update({"hjigyo": '前年ZIP', "hjoji": '前年ZIP', "hgaito": '前年ZIP', "hold": '前年ZIP'})
-        if not x["gaito"]:
-            # 前年ZIPが無い時：協定書の時間外の表「②1年単位の変形労働時間制により労働する労働者」の人数の合計で仮置き（画面で確認）
+        if ph is None and not x["gaito"]:
+            # 前年ZIPが無い時だけ：協定書の時間外の表「②1年単位の変形労働時間制により労働する労働者」の人数の合計で仮置き（画面で確認）。
+            # 同じ人が複数の行に出る協定書では多めになるため、印は「推定」
             ns = [o["n"] for o in M["ot"] if o["kubun"] == '②' and isinstance(o["n"], int)]
-            if ns:
+            if ns and sum(ns) > 0:
                 x["gaito"], src["hgaito"] = str(sum(ns)), '推定'
         if ph is not None and leaf(ph, '労働時間が最も長い週の労働時間数/時間'):
             x["weekH"] = leaf(ph, '労働時間が最も長い週の労働時間数/時間')

@@ -432,10 +432,9 @@ def parse_special(paras, warn):
           "tetsuzuki": "1" if "協議" in txt else "2" if "通告" in txt else "3", "measures": [], "mtext": [], "d1": None}
     for p in paras[idx + 1: idx + 12]:
         f = flat(p)
-        # 次の章・措置と関係のない次の条に入ったら探さない
-        # （1年変形の章の「(1) 妊産婦…」のような対象外の人の列挙を措置として拾わない）
-        if re.match(r"^第\S{1,3}章", f) or (re.match(r"^第[0-9０-９一二三四五六七八九十]+条", f)
-                                           and not re.search(r"健康|福祉|措置", f)):
+        # 次の章に入ったら探さない（1年変形の章の「(1) 妊産婦…」のような対象外の人の列挙を措置として拾わない）。
+        # 次の条では止めない＝「第9条（面接指導）」のように措置の語を含まない見出しの下の列挙も読む
+        if re.match(r"^第\S{1,3}章", f):
             break
         if re.match(r"^[(（]\d+[)）]", f):
             sp["mtext"].append(re.sub(r"^[(（]\d+[)）]", "", f))
@@ -482,21 +481,30 @@ def parse_henkei_word(paras, tables, Wd):
             H["noTokutei"] = True
     for t in tables:
         heads = [flat(r[0] if r else "") for r in t]
-        # 月別の表：見出しが「所定労働日数／所定労働時間」の型に加え、
-        # 「日数／時間(7.5h／月)」の型（列が12か月）も読む（2026-12-15 受領の特別条項＋1年変形の協定書）
-        monthly = any(sum(1 for c in r if re.search(r"\d+月", flat(c))) >= 3 for r in t)
-        if not (any(h.startswith("所定労働日数") for h in heads)
-                or (monthly and any(_is_days_head(h) or _is_hours_head(h) for h in heads))):
+        # 月別の表は2つの型を読む：
+        #  旧型＝行見出し「所定労働日数／所定労働時間」（従来どおり、この2つの見出しの行だけを足す）
+        #  新型＝行見出し「日数／時間(7.5h／月)」で月の列が3つ以上（2026-12-15 受領の特別条項＋1年変形の協定書）
+        #        日数の行と時間の行の両方がある表だけ（「時間外労働」の月別実績のような別の表を拾わない）
+        hdr = next((r for r in t if sum(1 for c in r if _MONTH_COL.search(flat(c))) >= 3), None)
+        if any(h.startswith("所定労働日数") for h in heads):
+            is_d, is_h = (lambda h: h.startswith("所定労働日数")), (lambda h: h.startswith("所定労働時間"))
+        elif hdr and any(_NEW_DAYS.match(h) for h in heads) and any(_NEW_HOURS.match(h) for h in heads):
+            is_d, is_h = _NEW_DAYS.match, _NEW_HOURS.match
+        else:
             continue
+        # 月の見出しがある表は月の列だけを足す（「合計」の列を足すと2倍になる）
+        cols = [i for i, c in enumerate(hdr) if i > 0 and _MONTH_COL.search(flat(c))] if hdr else None
         days = hours = 0
         for r, h in zip(t, heads):
             nums = []
-            for c in r[1:]:
+            for i, c in enumerate(r):
+                if i == 0 or (cols is not None and i not in cols):
+                    continue
                 m = re.search(r"(\d+(?:\.\d+)?)", flat(c))  # 172.5 時間のような小数も読む（切り捨てない）
                 nums.append(float(m.group(1)) if m else 0)
-            if _is_days_head(h):
+            if is_d(h):
                 days += sum(nums)
-            elif _is_hours_head(h):
+            elif is_h(h):
                 hours += sum(nums)
         if days:
             H["tableDays"] = int(days)
@@ -516,12 +524,9 @@ def parse_henkei_word(paras, tables, Wd):
     return H
 
 
-def _is_days_head(h):
-    return h.startswith(("所定労働日数", "労働日数", "日数"))
-
-
-def _is_hours_head(h):
-    return h.startswith(("所定労働時間", "労働時間", "時間"))
+_MONTH_COL = re.compile(r"\d+月(?!.*計)")
+_NEW_DAYS = re.compile(r"^(?:労働)?日数(?:$|[(（])")
+_NEW_HOURS = re.compile(r"^(?:労働)?時間(?:$|[(（])")  # 「時間外労働」は当てない
 
 
 def parse_word(data: bytes, fname: str) -> dict:
