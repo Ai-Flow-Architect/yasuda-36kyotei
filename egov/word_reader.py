@@ -432,6 +432,11 @@ def parse_special(paras, warn):
           "tetsuzuki": "1" if "協議" in txt else "2" if "通告" in txt else "3", "measures": [], "mtext": [], "d1": None}
     for p in paras[idx + 1: idx + 12]:
         f = flat(p)
+        # 次の章・措置と関係のない次の条に入ったら探さない
+        # （1年変形の章の「(1) 妊産婦…」のような対象外の人の列挙を措置として拾わない）
+        if re.match(r"^第\S{1,3}章", f) or (re.match(r"^第[0-9０-９一二三四五六七八九十]+条", f)
+                                           and not re.search(r"健康|福祉|措置", f)):
+            break
         if re.match(r"^[(（]\d+[)）]", f):
             sp["mtext"].append(re.sub(r"^[(（]\d+[)）]", "", f))
             for k, v in MEASURE_WORDS:
@@ -476,26 +481,47 @@ def parse_henkei_word(paras, tables, Wd):
         if re.search(r"特定期間(は|を)?(ないもの|定めない|設けない)", f):
             H["noTokutei"] = True
     for t in tables:
-        if not any(flat(r[0] if r else "").startswith("所定労働日数") for r in t):
+        heads = [flat(r[0] if r else "") for r in t]
+        # 月別の表：見出しが「所定労働日数／所定労働時間」の型に加え、
+        # 「日数／時間(7.5h／月)」の型（列が12か月）も読む（2026-12-15 受領の特別条項＋1年変形の協定書）
+        monthly = any(sum(1 for c in r if re.search(r"\d+月", flat(c))) >= 3 for r in t)
+        if not (any(h.startswith("所定労働日数") for h in heads)
+                or (monthly and any(_is_days_head(h) or _is_hours_head(h) for h in heads))):
             continue
         days = hours = 0
-        for r in t:
-            h = flat(r[0] if r else "")
+        for r, h in zip(t, heads):
             nums = []
             for c in r[1:]:
-                m = re.search(r"(\d+)", flat(c))
-                nums.append(int(m.group(1)) if m else 0)
-            if h.startswith("所定労働日数"):
+                m = re.search(r"(\d+(?:\.\d+)?)", flat(c))  # 172.5 時間のような小数も読む（切り捨てない）
+                nums.append(float(m.group(1)) if m else 0)
+            if _is_days_head(h):
                 days += sum(nums)
-            if h.startswith("所定労働時間"):
+            elif _is_hours_head(h):
                 hours += sum(nums)
         if days:
-            H["tableDays"] = days
-            H["days"] = H.get("days") or days
+            H["tableDays"] = int(days)
+            H["days"] = H.get("days") or int(days)
         if hours:
-            H["tableHours"] = hours
+            H["tableHours"] = int(hours) if float(hours).is_integer() else hours
+    # 日数の行が空で時間だけの表：総労働日数＝月別時間の合計÷1日の所定労働時間（割り切れる時だけ）
+    if not H.get("days") and H.get("tableHours") and H.get("daily"):
+        per = H["daily"][0] + H["daily"][1] / 60
+        q = H["tableHours"] / per if per else 0
+        if q and abs(q - round(q)) < 1e-9:
+            H["days"] = int(round(q))
+            H["daysFromHours"] = True
+        else:
+            Wd["warn"].append(f"1年変形：月別の時間の合計（{H['tableHours']}時間）が1日の時間で割り切れず、総労働日数を出せない")
     H["start"] = H.get("start") or Wd.get("kisan") or Wd.get("effStart")
     return H
+
+
+def _is_days_head(h):
+    return h.startswith(("所定労働日数", "労働日数", "日数"))
+
+
+def _is_hours_head(h):
+    return h.startswith(("所定労働時間", "労働時間", "時間"))
 
 
 def parse_word(data: bytes, fname: str) -> dict:

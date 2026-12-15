@@ -50,6 +50,7 @@ venv/
 
 # e-Gov試作：試し材料へのリンク（客様事務所の実データ・リポに入れない）
 tests/.egov_sample
+tests/.egov_sample2
 
 # 竹：状況管理の保存先（事業所ごとの進み具合・実データ）
 kyotei_status*.json
