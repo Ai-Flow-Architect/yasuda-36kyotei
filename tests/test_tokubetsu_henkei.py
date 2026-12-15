@@ -304,3 +304,42 @@ def test_unit_screen_measures_and_missing_sections():
     assert batch._get(M, "sp.meas") == "4,6,7"
     del M["h"]
     assert batch._to_overrides(M, "h.joji", "13") == {}, "1年変形なしの協定書では1年変形の欄を触らない"
+
+
+# ---------------- 12/15 検査役の指摘（R-261215-68〜）の再発防止 ----------------
+def test_unit_holiday_count_falls_back_to_overtime_row():
+    """休日の人数が空でも、同じ行の時間外の人数があれば止めない（書き出しと同じ判定）。両方空の時だけ止める。"""
+    M = _model_for_edit()
+    M["hol"] = [{**(M["hol"][0] if M["hol"] else {}), "n": None, "jiyu": "受注の集中", "gyomu": "製造"}]
+    M["ot"][0]["n"] = 5
+    assert core.hol_count(M, 0) == 5
+    assert not [e for e in core.law_check(M, TODAY)[0] if "休日労働1行目の労働者数" in e]
+    M["ot"][0]["n"] = None
+    assert core.hol_count(M, 0) == ''
+    assert [e for e in core.law_check(M, TODAY)[0] if "休日労働1行目の労働者数" in e]
+
+
+def test_unit_measures_out_of_range_only_does_not_clear():
+    M = _model_for_edit()
+    M["sp"] = {"meas": [4]}
+    assert batch._to_overrides(M, "sp.meas", "11") == {}, "範囲外だけの入力で措置を空にしない"
+
+
+def test_unit_gaito_estimate_follows_later_counts_and_screen_marks():
+    M = _model_for_edit()
+    core.apply_manual(M, {"overrides": {"ot.0.n": 3}})
+    assert (M["h"]["gaito"], M["src"]["hgaito"]) == ("3", "推定")
+    core.apply_manual(M, {"overrides": {"ot.1.n": 4}})
+    assert M["h"]["gaito"] == "7", "推定は人数が増えたら計算し直す"
+    core.apply_manual(M, {"overrides": {"h.gaito": "6"}})
+    assert (M["h"]["gaito"], M["src"]["hgaito"]) == ("6", "画面"), "人が入れた値は推定で上書きしない"
+    core.apply_manual(M, {"overrides": {"ot.0.n": 10}})
+    assert M["h"]["gaito"] == "6"
+
+
+def test_unit_jigyo_code_must_be_in_list():
+    M = _model_for_edit()
+    M["jigyo"] = "3"
+    assert [e for e in core.law_check(M, TODAY)[0] if "番号の一覧にありません" in e]
+    M["jigyo"] = "0117"
+    assert not [e for e in core.law_check(M, TODAY)[0] if "番号の一覧にありません" in e]

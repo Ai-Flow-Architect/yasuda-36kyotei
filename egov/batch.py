@@ -67,7 +67,8 @@ def _to_overrides(M, path, text) -> dict:
     if head in ("sp", "h") and not M.get(head):
         return {}
     if path == "sp.meas":
-        return {path: sorted({int(x) for x in _SEP.split(text) if x.isdigit() and 1 <= int(x) <= len(core.MEASURE_TAGS)})}
+        ns = sorted({int(x) for x in _SEP.split(text) if x.isdigit() and 1 <= int(x) <= len(core.MEASURE_TAGS)})
+        return {path: ns} if ns else {}  # 範囲外だけの入力で、前年ZIP・協定書の措置を空に上書きしない
     return {path: text}
 SENSHUTSU_LABEL = {k: f"{k}:{v}" for k, v in core.SENSHUTSU_TXT.items()}
 

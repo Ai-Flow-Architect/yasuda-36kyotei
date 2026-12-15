@@ -572,16 +572,33 @@ def apply_manual(M, manual: dict):
         for p in ks[:-1]:
             obj = obj[int(p)] if isinstance(obj, list) else obj[p]
         obj[ks[-1]] = v
+        mark = SCREEN_SRC.get(k)
+        if mark:
+            M["src"][mark] = '画面'  # 人が入れた値＝「推定」「前年ZIP」の印・注意を出さない
     estimate_gaito(M)  # 手書きの人数を画面で入れた後にも、1年変形の該当労働者数を埋める
     return M
+
+
+# 画面で入れた欄 → 出どころの印（src のキー）
+SCREEN_SRC = {"h.gaito": "hgaito", "h.joji": "hjoji", "h.jigyoText": "hjigyo", "lh": "lh", "sp.meas": "meas"}
+
+
+def hol_count(M, i):
+    """休日労働 i 行目の人数。空なら同じ行の時間外の人数（客様ツール版2.0と同じ）。"""
+    n = M["hol"][i]["n"]
+    if n in ('', None):
+        n = M["ot"][i]["n"] if i < len(M["ot"]) else ''
+    return '' if n is None else n
 
 
 def estimate_gaito(M):
     """1年変形の「該当労働者数」が空で前年ZIPから来ていない時だけ、時間外の表「②1年単位の変形労働時間制により労働する労働者」の
     人数の合計で仮置き（画面で確認）。同じ人が複数の行に出る協定書では多めになるため、印は「推定」。"""
     x = M.get("h")
-    if not x or x.get("gaito") not in (None, '') or M["src"].get("hgaito") == '前年ZIP':
+    if not x or M["src"].get("hgaito") in ('前年ZIP', '画面'):
         return
+    if x.get("gaito") not in (None, '') and M["src"].get("hgaito") != '推定':
+        return  # 人数の出どころが推定以外（協定書など）＝触らない。推定は人数が増えたら計算し直す
     ns = []
     for o in M["ot"]:
         n = o["n"]
@@ -693,7 +710,7 @@ def fill_36_general(F, M, J, sign_here):
         F.hm(f"{b}/延長することができる時間数/一年/法定労働時間を超える時間数", o["y1"])
     for i, o in enumerate(M["hol"]):
         b = f"休日労働{i + 1}"
-        n = o["n"] if o["n"] != '' else (M["ot"][i]["n"] if i < len(M["ot"]) else '')
+        n = hol_count(M, i)
         F.set(f"{b}/休日労働をさせる必要のある具体的事由/選択項目", o["jiyu"])
         F.set(f"{b}/業務の種類/上段括弧なし/選択項目", o["gyomu"])
         F.set(f"{b}/労働者数", n)
@@ -960,6 +977,8 @@ def law_check(M, today):
             E.append('労働保険番号は14桁（府県2・所掌1・管轄2・基幹6・枝3。枝番号なしは11桁）')
         if not M["jigyo"]:
             E.append('事業の種類が未選択')
+        elif str(M["jigyo"]) not in JIGYO_NAMES:
+            E.append(f'事業の種類「{M["jigyo"]}」は番号の一覧にありません（4桁・例 0117）')
         for i, o in enumerate(M["ot"]):
             lm, ly = (42, 320) if o["kubun"] == '②' else (45, 360)
             if o["n"] == '' or o["n"] is None:
@@ -970,9 +989,10 @@ def law_check(M, today):
                 E.append(f"時間外{i + 1}行目の1箇月{o['m1']}時間が限度時間{lm}時間を超える")
             if o["y1"] is not None and o["y1"] > ly:
                 E.append(f"時間外{i + 1}行目の1年{o['y1']}時間が限度時間{ly}時間を超える")
-        for i, h in enumerate(M["hol"]):
-            # 協定書の人数が空欄（印刷後に手書きする協定書がある＝2026-12-15 受領の見本）でも届に空で出さない
-            if h["n"] == '' or h["n"] is None:
+        for i in range(len(M["hol"])):
+            # 書き出しと同じ判定（空なら同じ行の時間外の人数を使う）で、それでも空の時だけ止める＝届に空で出さない
+            # （協定書の人数を印刷後に手書きする事務所がある＝2026-12-15 受領の見本）
+            if hol_count(M, i) in ('', None):
                 E.append(f"休日労働{i + 1}行目の労働者数が未入力")
         if len([o for o in M["ot"] if o["kubun"] == '①']) > 4 or len([o for o in M["ot"] if o["kubun"] == '②']) > 4:
             E.append('時間外労働の行が4行を超える（e-Govは各区分4行まで。協定書を添付し主要な行を入力）')
