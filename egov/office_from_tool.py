@@ -18,7 +18,11 @@ def _js_obj(text: str, name: str) -> dict:
 
 
 def office_from_tool(html_path) -> dict:
-    t = Path(html_path).read_text(encoding="utf-8")
+    return office_from_tool_text(Path(html_path).read_text(encoding="utf-8"))
+
+
+def office_from_tool_text(t: str) -> dict:
+    """画面でアップロードされた客様ツール（HTML）の中身から読む。"""
     offices = _js_obj(t, "OFFICES")
     prod = re.search(r"/Producer \(([^)]*)\)", t)
     return {"kyoku_default": next(iter(offices), ""), "code_table": _js_obj(t, "TEISHUTSU_SEED"),

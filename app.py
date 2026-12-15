@@ -20,13 +20,20 @@ sys.path.insert(0, str(Path(__file__).parent))
 # 起動時の import エラーを画面に出す（"Oh no. Error running app." の代わりに具体的な原因を表示）
 try:
     from excel_reader import read_excel
-    from graph_converter import convert_docx_to_pdf_graph, convert_docx_to_pdf_graph_personal
+    from graph_converter import (
+        business_batch_args, convert_docx_to_pdf_graph, convert_docx_to_pdf_graph_personal,
+        convert_many_graph, personal_batch_args,
+    )
     from mail_drafter import save_draft
     from mail_sender import (
         build_email_body, build_subject,
         FEE_TYPE_STANDARD, FEE_TYPE_ANNUAL_CALENDAR,
     )
-    from word_matcher import build_match_table, convert_docx_to_pdf
+    from word_matcher import build_match_table, convert_docx_to_pdf, convert_many_libreoffice
+    from kyotei_status import StatusStore
+    from egov.batch import office_key
+    import ui_egov
+    import ui_status
 except Exception as _import_err:
     st.set_page_config(page_title="36協定自動化ツール", page_icon="📄", layout="centered")
     st.error("⚠️ アプリの起動に失敗しました（モジュール読み込みエラー）")
@@ -278,13 +285,32 @@ def main() -> None:
         if k not in st.session_state:
             st.session_state[k] = v
 
+    records = _load_records()
+    store = StatusStore()
+
+    tab_mail, tab_egov, tab_status = st.tabs(["📨 送付（メール下書き）", "🗂 e-Gov読込ZIP", "📊 状況管理"])
+    with tab_mail:
+        if records:
+            _mail_flow(records, store)
+        else:
+            st.info("👆 上で事業所一覧（管理Excel）を選ぶと、ここで協定書のPDF化とメール下書きができます。")
+    with tab_egov:
+        ui_egov.render(records, store)
+    with tab_status:
+        ui_status.render(records, store)
+
+    _show_footer()
+
+
+def _load_records() -> list[dict]:
+    """事業所一覧（管理Excel）を読む＝3つのタブで共通に使う。"""
     # --------------------------------------------------------
     # STEP 1: Excel アップロード
     # --------------------------------------------------------
     st.markdown("""
     <div class="step-box">
-        <div class="step-label">STEP 1</div>
-        <div class="step-title">📂 Excelファイルをアップロード</div>
+        <div class="step-label">STEP 1（3つのタブで共通）</div>
+        <div class="step-title">📂 事業所一覧（36協定管理Excel）をアップロード</div>
     </div>
     """, unsafe_allow_html=True)
 
@@ -296,8 +322,7 @@ def main() -> None:
 
     if uploaded_excel is None:
         st.info("👆 まずExcelファイルを選択してください。")
-        _show_footer()
-        return
+        return []
 
     # ファイルが差し替わったらリセット
     if st.session_state.last_excel_name != uploaded_excel.name:
@@ -325,15 +350,18 @@ def main() -> None:
                 f'<div class="error-card">❌ Excelの読み取りに失敗しました。<br><small>{e}</small></div>',
                 unsafe_allow_html=True,
             )
-            return
+            return []
         finally:
             os.unlink(tmp_path)
 
     records = st.session_state.records
     if not records:
         st.warning("Excelにデータが見つかりませんでした。内容を確認してください。")
-        return
+        return []
+    return records
 
+
+def _mail_flow(records: list[dict], store: "StatusStore") -> None:
     # --------------------------------------------------------
     # STEP 2: Excel プレビュー
     # --------------------------------------------------------
@@ -352,6 +380,7 @@ def main() -> None:
             "事業所名": r.get("事業所名", "（未入力）"),
             "更新月": r.get("更新月", ""),
             "送信先メール": r.get("メールアドレス") or "⚠️ 未設定",
+            "状況": store.stage(office_key(r)),
         }
         for i, r in enumerate(records)
     ]
@@ -376,7 +405,6 @@ def main() -> None:
 
     if not uploaded_words:
         st.info("👆 ファイルを選択するとマッチング結果が表示されます。")
-        _show_footer()
         return
 
     # Wordファイルが変わったらリセット
@@ -445,6 +473,11 @@ def main() -> None:
     # PDF生成済み → ダウンロード + 確認チェック
     if st.session_state.pdf_zip_bytes:
         st.success(f"✅ **{len(st.session_state.pdf_data)} 件** のPDFを準備しました。")
+        errs = st.session_state.get("_pdf_errors") or []
+        if errs:
+            with st.expander(f"⚠️ PDFにできなかったファイル {len(errs)} 件", expanded=True):
+                for err in errs:
+                    st.error(err)
         st.download_button(
             label="📥 PDF ZIP をダウンロードして内容を確認する",
             data=st.session_state.pdf_zip_bytes,
@@ -468,7 +501,6 @@ def main() -> None:
 
         if not imap_ok:
             st.error("⚠️ Yahoo Mail の設定が完了していません。（yahoo_user / yahoo_password 未設定）")
-            _show_footer()
             return
 
         st.info(f"📤 差出人アカウント: **{imap_config.get('yahoo_user', '')}**")
@@ -542,6 +574,7 @@ def main() -> None:
                     st.session_state.pdf_data,
                     imap_config,
                     sample_files=st.session_state.sample_files,
+                    store=store,
                 )
 
         # 下書き保存結果
@@ -560,7 +593,7 @@ def main() -> None:
 
             st.dataframe(st.session_state.draft_results, use_container_width=True, hide_index=True)
 
-    _show_footer()
+
 
 
 def _dedupe_zip_name(name: str, used_names: set[str]) -> str:
@@ -584,80 +617,120 @@ def _dedupe_zip_name(name: str, used_names: set[str]) -> str:
     return unique
 
 
+def _file_key(path: Path) -> str:
+    import hashlib
+    return f"{path.name}:{hashlib.sha1(path.read_bytes()).hexdigest()[:16]}"
+
+
+def pdf_convert_many(paths: list[Path], output_dir: Path, on_done=None) -> dict:
+    """複数の Word をまとめて PDF にする（2026-12-15 竹・読込30分の真因対策）。
+
+    旧実装は pdf_convert() を1件ずつ直列に呼んでいた＝毎回ログインし直し・新しい接続で6〜7往復。
+    Graph はトークン1回・同時6本、LibreOffice は1回の起動でまとめて変換する。
+    戻り値 {path: (pdf_bytes|None, error)}。
+    """
+    cfg = get_graph_config()
+    if cfg.get("ms_client_id") and cfg.get("ms_refresh_token"):
+        tf, base = personal_batch_args(cfg["ms_client_id"], cfg["ms_refresh_token"])
+        return convert_many_graph(paths, tf, base, on_done=on_done)
+    if all(cfg.get(k) for k in ["ms_tenant_id", "ms_client_id", "ms_client_secret", "ms_user_email"]):
+        tf, base = business_batch_args(cfg["ms_tenant_id"], cfg["ms_client_id"], cfg["ms_client_secret"], cfg["ms_user_email"])
+        return convert_many_graph(paths, tf, base, on_done=on_done)
+    res = convert_many_libreoffice(paths, output_dir)
+    if on_done:
+        for i, p in enumerate(res, 1):
+            on_done(p, i, len(res))
+    return res
+
+
 def _run_pdf_only(match_table: list[dict]) -> None:
-    """Word→PDF変換のみ実行し、ZIPとpdf_dataをsession_stateに保存する"""
+    """Word→PDF変換のみ実行し、ZIPとpdf_dataをsession_stateに保存する。
+
+    変換結果はファイルの中身ごとに覚えておく（_pdf_cache）＝途中で画面を触って処理がやり直しになっても、
+    終わった分は変換し直さない。
+    """
     pdf_zip_buf = io.BytesIO()
     pdf_data = []
     convert_errors = []
     used_zip_names: set[str] = set()  # ZIP内ファイル名衝突防止（サイレント欠落対策）
-    total = len(match_table)
-    progress = st.progress(0, text="PDF変換中...")
+    cache: dict = st.session_state.setdefault("_pdf_cache", {})
+
+    # 1) 変換が要る Word を全部集めて、まとめて変換する
+    words = [p for row in match_table for p in (row.get("_matched_paths") or []) if p.suffix.lower() != ".pdf"]
+    keys = {p: _file_key(p) for p in words}
+    todo = [p for p in words if keys[p] not in cache]
+    if todo:
+        progress = st.progress(0, text=f"PDF変換中... 0/{len(todo)}")
+
+        def _on_done(p, n, total):
+            progress.progress(n / total, text=f"PDF変換中... {n}/{total}")
+
+        with tempfile.TemporaryDirectory() as pdf_out_dir:
+            results = pdf_convert_many(todo, Path(pdf_out_dir), on_done=_on_done)
+        for p, (b, err) in results.items():
+            if b is not None:
+                cache[keys[p]] = b
+            else:
+                convert_errors.append(f"（{p.name}）: {err}")
+        progress.empty()
 
     with zipfile.ZipFile(pdf_zip_buf, "w", zipfile.ZIP_DEFLATED) as pdf_zf:
-        with tempfile.TemporaryDirectory() as pdf_out_dir:
-            for i, row in enumerate(match_table):
-                progress.progress((i + 1) / total, text=f"PDF変換中... {i+1}/{total}")
-                name = row["事業所名"]
-                email_addr = str(row["送信先メール"])
-                matched_paths = row.get("_matched_paths") or []
-                record: dict = row["_record"]
+        for row in match_table:
+            name = row["事業所名"]
+            email_addr = str(row["送信先メール"])
+            matched_paths = row.get("_matched_paths") or []
+            record: dict = row["_record"]
 
-                if not matched_paths:
-                    convert_errors.append(f"{name}: ファイル未マッチ")
-                    continue
+            if not matched_paths:
+                convert_errors.append(f"{name}: ファイル未マッチ")
+                continue
 
-                # 1事業所に複数の協定書（様式9号＋9号の2＋1年変形等）がある場合、
-                # すべてPDF化して同じメール下書きに添付する（バグ①対応）
-                office_num = record.get("事業所番号", "")
-                converted: list[tuple[bytes, str]] = []  # [(pdf_bytes, pdf_filename), ...]
-                for j, matched_path in enumerate(matched_paths):
-                    if matched_path.suffix.lower() == ".pdf":
-                        pdf_bytes = matched_path.read_bytes()
-                        pdf_err = ""
-                    else:
-                        pdf_bytes, pdf_err = pdf_convert(matched_path, Path(pdf_out_dir))
-                    if pdf_bytes is None:
-                        convert_errors.append(f"{name}（{matched_path.name}）: {pdf_err}")
-                        continue
-                    # 複数ファイルはファイル名衝突を避けるため元ファイル名を保持
-                    base = matched_path.stem
-                    if len(matched_paths) == 1:
-                        pdf_filename = (
-                            f"{office_num}_36協定書_{name}.pdf"
-                            if office_num else f"36協定書_{name}.pdf"
-                        )
-                    else:
-                        pdf_filename = (
-                            f"{office_num}_{base}.pdf" if office_num else f"{base}.pdf"
-                        )
-                    pdf_filename = _dedupe_zip_name(pdf_filename, used_zip_names)
-                    pdf_zf.writestr(pdf_filename, pdf_bytes)
-                    converted.append((pdf_bytes, pdf_filename))
+            # 1事業所に複数の協定書（様式9号＋9号の2＋1年変形等）がある場合、
+            # すべてPDF化して同じメール下書きに添付する（バグ①対応）
+            office_num = record.get("事業所番号", "")
+            converted: list[tuple[bytes, str]] = []  # [(pdf_bytes, pdf_filename), ...]
+            for matched_path in matched_paths:
+                if matched_path.suffix.lower() == ".pdf":
+                    pdf_bytes = matched_path.read_bytes()
+                else:
+                    pdf_bytes = cache.get(keys[matched_path])
+                if pdf_bytes is None:
+                    continue  # 変換エラーは上で記録済み
+                # 複数ファイルはファイル名衝突を避けるため元ファイル名を保持
+                base = matched_path.stem
+                if len(matched_paths) == 1:
+                    pdf_filename = (
+                        f"{office_num}_36協定書_{name}.pdf"
+                        if office_num else f"36協定書_{name}.pdf"
+                    )
+                else:
+                    pdf_filename = (
+                        f"{office_num}_{base}.pdf" if office_num else f"{base}.pdf"
+                    )
+                pdf_filename = _dedupe_zip_name(pdf_filename, used_zip_names)
+                pdf_zf.writestr(pdf_filename, pdf_bytes)
+                converted.append((pdf_bytes, pdf_filename))
 
-                if not converted:
-                    continue  # 全件変換失敗（個別エラーは記録済み）
+            if not converted:
+                continue  # 全件変換失敗（個別エラーは記録済み）
 
-                primary_bytes, primary_name = converted[0]
-                extra_kyotei = [
-                    (b, fn, "application/pdf") for b, fn in converted[1:]
-                ]
-                pdf_data.append({
-                    "事業所名": name,
-                    "email_addr": email_addr,
-                    "record": record,
-                    "pdf_bytes": primary_bytes,
-                    "pdf_filename": primary_name,
-                    "extra_kyotei": extra_kyotei,
-                    "kyotei_count": len(converted),
-                    "word_filename": " ".join(mp.name for mp in matched_paths),
-                })
+            primary_bytes, primary_name = converted[0]
+            extra_kyotei = [
+                (b, fn, "application/pdf") for b, fn in converted[1:]
+            ]
+            pdf_data.append({
+                "事業所名": name,
+                "email_addr": email_addr,
+                "record": record,
+                "pdf_bytes": primary_bytes,
+                "pdf_filename": primary_name,
+                "extra_kyotei": extra_kyotei,
+                "kyotei_count": len(converted),
+                "word_filename": " ".join(mp.name for mp in matched_paths),
+            })
 
-    progress.empty()
-
-    if convert_errors:
-        with st.expander(f"⚠️ PDF変換エラー {len(convert_errors)} 件", expanded=True):
-            for err in convert_errors:
-                st.error(err)
+    # 旧実装は表示した直後に st.rerun() していた＝変換エラーが画面に残らず誰も気づけなかった。次の描画で出す
+    st.session_state["_pdf_errors"] = convert_errors
 
     st.session_state.pdf_zip_bytes = pdf_zip_buf.getvalue()
     st.session_state.pdf_data = pdf_data
@@ -668,6 +741,7 @@ def _run_draft_only(
     pdf_data: list[dict],
     imap_config: dict,
     sample_files: list[tuple[bytes, str, str]] | None = None,
+    store: "StatusStore | None" = None,
 ) -> None:
     """保存済みPDFデータをもとにYahoo下書きを一括保存する
 
@@ -719,6 +793,8 @@ def _run_draft_only(
         total_att = kyotei_n + len(sample_files)
         sample_note = f"（添付{total_att}件・" + "・".join(note_parts) + "）" if note_parts else ""
         results.append({"事業所名": name, "宛先": email_addr, "結果": f"{res['status']}{sample_note}"})
+        if store is not None and "成功" in str(res.get("status")):
+            store.mark(office_key(item["record"]), "送付済", name=name, 宛先=email_addr)
 
     progress.empty()
     st.session_state.draft_results = results

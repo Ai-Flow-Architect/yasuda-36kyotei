@@ -237,3 +237,35 @@ def convert_docx_to_pdf(docx_path: Path, output_dir: Path) -> tuple[Path | None,
         return None, "LibreOffice変換タイムアウト（120秒）"
     except Exception as e:
         return None, f"変換エラー: {e}"
+
+
+def convert_many_libreoffice(paths: list[Path], output_dir: Path, timeout_per_file: int = 60) -> dict:
+    """LibreOffice を1回だけ起動して複数の Word を PDF にする（2026-12-15 竹）。
+
+    旧実装は1件ごとに LibreOffice を新しい設定フォルダで起動していた＝起動の初期化（数秒〜十数秒）を
+    件数分くり返す。1回の起動でまとめて渡す。同じ名前のファイルがあっても取り違えないよう一意の名前で渡す。
+    戻り値 {元のpath: (pdf_bytes|None, error)}。
+    """
+    out: dict = {}
+    paths = list(paths)
+    if not paths:
+        return out
+    with tempfile.TemporaryDirectory(prefix='lo_in_') as src, tempfile.TemporaryDirectory(prefix='lo_profile_') as prof:
+        alias = {}
+        for i, p in enumerate(paths):
+            a = Path(src) / f"f{i:04d}{p.suffix.lower()}"
+            a.write_bytes(Path(p).read_bytes())
+            alias[p] = a
+        try:
+            subprocess.run(
+                ["libreoffice", "--headless", "--norestore", f"--env=UserInstallation=file://{prof}",
+                 "--convert-to", "pdf", "--outdir", str(output_dir), *[str(a) for a in alias.values()]],
+                capture_output=True, text=True, timeout=60 + timeout_per_file * len(paths))
+        except subprocess.TimeoutExpired:
+            pass
+        except Exception as e:
+            return {p: (None, f"変換エラー: {e}") for p in paths}
+        for p, a in alias.items():
+            pdf = Path(output_dir) / (a.stem + ".pdf")
+            out[p] = (pdf.read_bytes(), "") if pdf.exists() else (None, "LibreOffice変換に失敗しました")
+    return out

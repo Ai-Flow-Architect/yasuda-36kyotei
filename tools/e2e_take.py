@@ -1,0 +1,125 @@
+"""画面の通し確認（竹）：Streamlit を立ち上げ、ブラウザで 事業所一覧 → e-Gov ZIP → 状況管理 → 送付 を操作する。
+
+使い方: python3 tools/e2e_take.py <make_take_demo.py の出力フォルダ> <スクショ置き場>
+"""
+from __future__ import annotations
+
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import zipfile
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+DEMO = Path(sys.argv[1])
+SHOT = Path(sys.argv[2])
+SHOT.mkdir(parents=True, exist_ok=True)
+PORT = 8611
+
+
+def uploader(page, label):
+    return page.locator('[data-testid="stFileUploader"]', has_text=label).locator('input[type=file]')
+
+
+def tab(page, name):
+    loc = page.get_by_role("tab", name=name)
+    for _ in range(60):  # 再描画中は古い画面と新しい画面が一瞬重なる
+        if loc.count() == 1:
+            break
+        page.wait_for_timeout(250)
+    loc.click()
+
+
+def main():
+    status = Path(tempfile.mkdtemp()) / "status.json"
+    env = {**os.environ, "KYOTEI_STATUS_PATH": str(status)}
+    srv = subprocess.Popen([sys.executable, "-m", "streamlit", "run", "app.py", "--server.port", str(PORT), "--server.headless", "true",
+                            "--browser.gatherUsageStats", "false"], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        for _ in range(60):
+            try:
+                urllib.request.urlopen(f"http://localhost:{PORT}/_stcore/health", timeout=1)
+                break
+            except Exception:
+                time.sleep(0.5)
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            page = b.new_page(viewport={"width": 1400, "height": 1000}, accept_downloads=True)
+            page.goto(f"http://localhost:{PORT}/")
+            expect(page.get_by_text("事業所一覧（36協定管理Excel）")).to_be_visible(timeout=30000)
+            t0 = time.time()
+            uploader(page, "36協定管理Excel").set_input_files(str(DEMO / "事業所一覧.xlsx"))
+            expect(page.get_by_text("3 件")).to_be_visible(timeout=30000)
+            print(f"Excel読込 {time.time() - t0:.1f}秒")
+
+            # --- e-Gov ZIP ---
+            tab(page, "🗂 e-Gov読込ZIP")
+            uploader(page, "事務所の設定").set_input_files(str(DEMO / "事務所ツール.html"))
+            uploader(page, "返送された署名済みPDF").set_input_files([str(x) for x in (DEMO / "返送PDF").iterdir()])
+            uploader(page, "社会保険労務士証票PDF").set_input_files([str(x) for x in (DEMO / "証票").iterdir()][0])
+            uploader(page, "前年の e-Gov 保存ZIP").set_input_files([str(x) for x in (DEMO / "前年ZIP").iterdir()])
+            t0 = time.time()
+            uploader(page, "協定書の Word").set_input_files([str(x) for x in (DEMO / "協定書").iterdir()])
+            try:
+                expect(page.get_by_text("突き合わせ結果")).to_be_visible(timeout=60000)
+            except AssertionError:
+                page.screenshot(path=str(SHOT / "fail.png"), full_page=True)
+                print(page.inner_text("body")[-1500:])
+                raise
+            expect(page.get_by_text("協定書が当たった事業所 1 件")).to_be_visible(timeout=60000)
+            print(f"突き合わせ {time.time() - t0:.1f}秒")
+            page.wait_for_timeout(800)
+            page.screenshot(path=str(SHOT / "1_egov_match.png"), full_page=True)
+            btn = page.get_by_role("button", name="📦 選んだ 1 件のZIPを作る")
+            btn.click()
+            expect(page.get_by_text("ZIPを作成：1 / 1 件")).to_be_visible(timeout=60000)
+            page.wait_for_timeout(500)
+            page.screenshot(path=str(SHOT / "2_egov_built.png"), full_page=True)
+            with page.expect_download() as dl:
+                page.get_by_role("button", name="📥 まとめてダウンロード（事業所ごとのZIP＋結果一覧）").click()
+            data = Path(dl.value.path()).read_bytes()
+            names = [i.filename for i in zipfile.ZipFile(io.BytesIO(data)).infolist()]
+            assert any(n.endswith("_e-Gov読込用.zip") for n in names) and "結果一覧.csv" in names, names
+            print("まとめZIP:", names)
+
+            # --- 状況管理 ---
+            tab(page, "📊 状況管理")
+            expect(page.get_by_text("送付 → 返送 → ZIP作成 の進み具合")).to_be_visible()
+            page.wait_for_timeout(500)
+            page.screenshot(path=str(SHOT / "3_status.png"), full_page=True)
+            metrics = page.locator('[data-testid="stMetric"]').all_inner_texts()
+            print("状況:", [m.replace("\n", " ") for m in metrics])
+            assert any("ZIP作成済" in m and "1 件" in m for m in metrics), metrics
+            assert any("未送付" in m and "2 件" in m for m in metrics), metrics
+
+            # --- 送付（従来の流れ）：変換できない時にエラーが画面に残るか ---
+            tab(page, "📨 送付（メール下書き）")
+            uploader(page, "完成済み36協定書").set_input_files([str(x) for x in (DEMO / "協定書").iterdir()])
+            expect(page.get_by_text("マッチ: 1/3")).to_be_visible(timeout=30000)
+            page.get_by_role("button", name="📄 PDFを準備する").click()
+            page.wait_for_timeout(3000)
+            body = page.inner_text("body")
+            conv_ok = "PDFを準備しました" in body
+            print("送付タブ: PDF準備", "表示あり" if conv_ok else "表示なし", "／ 変換エラー表示", "あり" if "PDFにできなかったファイル" in body else "なし")
+            page.screenshot(path=str(SHOT / "4_mail.png"), full_page=True)
+            b.close()
+        print("E2E 合格")
+    finally:
+        srv.terminate()
+        try:
+            err = srv.communicate(timeout=10)[1].decode(errors="replace")
+        except Exception:
+            err = ""
+        if "Traceback" in err:
+            print("サーバのエラー:\n", err[-3000:])
+            sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
