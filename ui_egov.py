@@ -96,7 +96,7 @@ def render(records: list[dict], store) -> None:
                     batch.prepare(c, office, today, jig_all=jig_all)
         ss.eg_sig, ss.eg_cases, ss.eg_unassigned, ss.eg_notes, ss.eg_results = sig, cases, unassigned, notes, None
         for c in cases:  # 署名済みPDFが届いた事業所＝返送済み
-            if c.signed and store.stage(c.key) in ("未送付", "送付済"):
+            if c.signed and store.stage(c.key) in ("未着手", "下書き済"):
                 store.mark(c.key, "返送済", name=c.record.get("事業所名", ""))
     cases: list = ss.eg_cases
     targets = [c for c in cases if c.words]
@@ -123,7 +123,8 @@ def render(records: list[dict], store) -> None:
                     getattr(c, kind).append(f)
                     un[kind].remove(f)
                     batch.prepare(c, office, today, jig_all=jig_all)
-                    if kind == "signed" and store.stage(c.key) in ("未送付", "送付済"):
+                    ss.eg_results = None  # 古い作成結果を残さない
+                    if kind == "signed" and store.stage(c.key) in ("未着手", "下書き済"):
                         store.mark(c.key, "返送済", name=c.record.get("事業所名", ""))
                 st.rerun()
     if not targets:
@@ -139,7 +140,8 @@ def render(records: list[dict], store) -> None:
         rows.append({"作る": c.model is not None, "事業所番号": c.record.get("事業所番号", ""), "事業所名": c.record.get("事業所名", ""),
                      **{k: v.get(k, "") for k in EDIT_COLS}, "問題": " / ".join(c.problems)})
     edited = st.data_editor(
-        rows, key=f"eg_editor_{hash(ss.eg_sig)}", hide_index=True, use_container_width=True,
+        # 行の並び（どの事業所が何行目か）が変わったら別の表として作り直す＝手直しが別の事業所の行へずれない
+        rows, key=f"eg_editor_{abs(hash((ss.eg_sig, tuple(c.key for c in targets))))}", hide_index=True, use_container_width=True,
         disabled=["事業所番号", "事業所名", "問題"],
         column_config={"作る": st.column_config.CheckboxColumn(width="small"),
                        "選出方法": st.column_config.SelectboxColumn(options=list(batch.SENSHUTSU_LABEL.values()))},

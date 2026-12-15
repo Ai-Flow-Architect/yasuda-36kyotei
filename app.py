@@ -658,7 +658,7 @@ def _run_pdf_only(match_table: list[dict]) -> None:
     # 1) 変換が要る Word を全部集めて、まとめて変換する
     words = [p for row in match_table for p in (row.get("_matched_paths") or []) if p.suffix.lower() != ".pdf"]
     keys = {p: _file_key(p) for p in words}
-    todo = [p for p in words if keys[p] not in cache]
+    todo = list(dict.fromkeys(p for p in words if keys[p] not in cache))
     if todo:
         progress = st.progress(0, text=f"PDF変換中... 0/{len(todo)}")
 
@@ -794,7 +794,7 @@ def _run_draft_only(
         sample_note = f"（添付{total_att}件・" + "・".join(note_parts) + "）" if note_parts else ""
         results.append({"事業所名": name, "宛先": email_addr, "結果": f"{res['status']}{sample_note}"})
         if store is not None and "成功" in str(res.get("status")):
-            store.mark(office_key(item["record"]), "送付済", name=name, 宛先=email_addr)
+            store.mark(office_key(item["record"]), "下書き済", name=name, 宛先=email_addr)
 
     progress.empty()
     st.session_state.draft_results = results

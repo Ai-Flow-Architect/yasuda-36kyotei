@@ -53,8 +53,16 @@ class Case:
     jig: dict | None = None
 
 
+def _office_no(v) -> str:
+    """事業所番号をそろえる（Excelの数値 1 と文字 "0001" を同じにする）。"""
+    t = unicodedata.normalize("NFKC", str(v or "")).strip()
+    if re.fullmatch(r"\d+(\.0)?", t):
+        return str(int(float(t))).zfill(4)
+    return t
+
+
 def office_key(rec: dict) -> str:
-    return f"{(rec.get('事業所番号') or '').strip()}|{co_key(rec.get('事業所名') or '')}"
+    return f"{_office_no(rec.get('事業所番号'))}|{co_key(rec.get('事業所名') or '')}"
 
 
 def _nk(s: str) -> str:
@@ -69,21 +77,39 @@ def _num_prefix(name: str) -> str | None:
     return m.group(1).zfill(4) if m else None
 
 
-def assign_by_name(records: list[dict], files: list[FileIn]) -> dict[str, list[FileIn]]:
-    """ファイル名で事業所に振り分ける。①先頭の事業所番号（0001_…）②ファイル名に含まれる事業所名（最も長く一致した事業所）。
+# ファイル名の中で事業所名の前後に付く「書類の語」。これを除いた残りが事業所名と**完全に同じ**時だけ当てる
+_DOC_WORDS = re.compile(r"(36協定書|36協定届|36協定|協定書|協定届|1年変形|一年変形|1年単位|年間カレンダー|カレンダー|署名済み?|返送|修正|控え?|"
+                        r"様式第?\d+号(の\d+)?|令和\d+年度?|R\d+|\d{4}年度?|\d+)")
 
-    「丸和」と「丸和興業」のように片方が他方を含む時は長い方へ振る＝短い名前の事業所へ誤って添付しない。
-    どこにも当たらないファイルは key "" に集める（画面で手で選ぶ）。
+
+def _segments(stem: str) -> list[str]:
+    t = unicodedata.normalize("NFKC", stem)
+    return [x for x in re.split(r"[\s_\-・()（）【】「」\[\]]+", t) if x]
+
+
+def _name_hit(seg: str, name_nk: str) -> bool:
+    return bool(name_nk) and _nk(_DOC_WORDS.sub("", seg)) == name_nk
+
+
+def assign_by_name(records: list[dict], files: list[FileIn]) -> dict[str, list[FileIn]]:
+    """ファイル名で事業所に振り分ける。①先頭の事業所番号（0001_…）②ファイル名の区切り（_ や空白）ごとの語から
+    書類の語（協定書・署名済・年度・数字など）を除いた残りが、事業所名と**完全に一致**した時だけ。
+
+    「丸和商事_協定書」は名簿の「丸和」へは付けない（含まれるだけでは当てない＝名簿に無い別会社の書類を防ぐ）。
+    同じ名前の事業所が名簿に2つある時は名前では当てない。どこにも当たらないファイルは key "" に集める（画面で手で選ぶ）。
     """
     out: dict[str, list[FileIn]] = {office_key(r): [] for r in records}
     out[""] = []
-    by_num = {(r.get("事業所番号") or "").strip().zfill(4): office_key(r) for r in records if (r.get("事業所番号") or "").strip()}
-    names = sorted(((_nk(r.get("事業所名") or ""), office_key(r)) for r in records), key=lambda x: -len(x[0]))
+    by_num = {_office_no(r.get("事業所番号")): office_key(r) for r in records if _office_no(r.get("事業所番号"))}
+    by_name: dict[str, list[str]] = {}
+    for r in records:
+        by_name.setdefault(_nk(r.get("事業所名") or ""), []).append(office_key(r))
     for f in files:
         k = by_num.get(_num_prefix(f.name) or "")
         if not k:
-            stem = _nk(Path(f.name).stem)
-            k = next((key for n, key in names if len(n) >= 2 and n in stem), "")
+            hits = {key for seg in _segments(Path(f.name).stem) for n, keys in by_name.items() if _name_hit(seg, n)
+                    for key in keys}
+            k = next(iter(hits)) if len(hits) == 1 else ""
         out.setdefault(k, []).append(f)
     return out
 
@@ -115,7 +141,7 @@ def assign_prev_zips(records: list[dict], files: list[FileIn]) -> tuple[dict[str
         k = by_num = None
         n = _num_prefix(f.name)
         if n:
-            by_num = next((office_key(r) for r in records if (r.get("事業所番号") or "").strip().zfill(4) == n), None)
+            by_num = next((office_key(r) for r in records if _office_no(r.get("事業所番号")) == n), None)
         try:
             z = core.read_egov_zip(f.data, f.name)
         except Exception as e:
@@ -148,6 +174,20 @@ def make_cases(records, words: list[FileIn], prevs: list[FileIn], signed: list[F
             w_map[hits[0]].append(f)
         else:
             rest.append(f)
+    # 名前・番号で当たった Word も、中の会社名が別の会社なら外す（ファイル名の付け間違い・取り違えを防ぐ）
+    for r in records:
+        keep = []
+        for f in w_map.get(office_key(r), []):
+            try:
+                comp = parse_word(f.data, f.name).get("company") or ""
+            except Exception:
+                comp = ""
+            if comp and not _same_company(r.get("事業所名") or "", comp):
+                notes.append(f"協定書「{f.name}」の中の会社名「{comp}」が事業所「{r.get('事業所名', '')}」と違うため外しました（画面で選んでください）")
+                rest.append(f)
+            else:
+                keep.append(f)
+        w_map[office_key(r)] = keep
     cases = [Case(key=office_key(r), record=r, words=w_map.get(office_key(r), []), prevs=p_map.get(office_key(r), []),
                   signed=s_map.get(office_key(r), [])) for r in records]
     unassigned = {"words": rest, "prevs": p_map.get("", []), "signed": s_map.get("", [])}
@@ -237,11 +277,15 @@ def build(case: Case, office: dict, shohyo: FileIn | None, today: dt.date, edits
     base = current_values(case)
     for lab, v in (edits or {}).items():
         path = EDIT_FIELDS.get(lab)
-        if not path or v is None or str(v) == base.get(lab, ""):
+        if not path or v is None:
             continue
         v = str(v).strip()
+        if path == "senshutsu":
+            v = v.split(":")[0]
+        if v == base.get(lab, ""):
+            continue
         if path in MANUAL_KEYS:
-            manual[path] = v.split(":")[0] if path == "senshutsu" else v
+            manual[path] = v
         else:
             overrides[path] = v
     if overrides:
@@ -257,11 +301,19 @@ def build(case: Case, office: dict, shohyo: FileIn | None, today: dt.date, edits
     core.learn_codes(code_table, readable)
     off = {**office, "code_table": code_table}
     attach = {}
-    for f in case.signed:
-        attach.setdefault(_signed_kind(f.name), {"name": f.name, "data": f.data})
+    dup = []
+    for f in sorted(case.signed, key=lambda f: f.name):
+        k = _signed_kind(f.name)
+        if k in attach:
+            dup.append(f.name)
+            continue
+        attach[k] = {"name": f.name, "data": f.data}
     if shohyo:
         attach["shohyo"] = {"name": shohyo.name, "data": shohyo.data}
-    return core.build_all(M, case.jig or {}, off, attach, today, inin_pdf_fn=make_inin_pdf, jig_all=jig_all)
+    R = core.build_all(M, case.jig or {}, off, attach, today, inin_pdf_fn=make_inin_pdf, jig_all=jig_all)
+    if dup:
+        R.W.append(f"同じ種類の返送PDFが複数あるため使っていません：{'、'.join(dup)}（使う方だけを残してください）")
+    return R
 
 
 def bundle(results: list[tuple[Case, core.BuildResult | None]]) -> bytes:

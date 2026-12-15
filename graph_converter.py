@@ -203,9 +203,11 @@ class _GraphBatch:
             s = self._local.s = self._http_factory()
         return s
 
-    def _headers(self, force=False):
+    def _headers(self, stale=None):
+        """stale＝切れたと分かったトークン。今のトークンがそれと同じ時だけ取り直す
+        （複数スレッドが同時に401を受けても取り直しは1回＝個人アカウントの更新用トークンを何度も入れ替えない）。"""
         with self._lock:
-            if self._token is None or force:
+            if self._token is None or (stale is not None and self._token == stale):
                 self._token = self._token_fn()
                 self.token_calls += 1
             return {"Authorization": f"Bearer {self._token}"}
@@ -217,9 +219,10 @@ class _GraphBatch:
         for attempt in range(self._max_tries):
             resp = self._http().request(method, url, headers={**h, **extra}, timeout=timeout, **kw)
             if resp.status_code == 401 and attempt == 0:
-                h = self._headers(force=True)  # 長い一括の途中でトークンが切れた時だけ取り直す
+                h = self._headers(stale=h["Authorization"][len("Bearer "):])  # 長い一括の途中でトークンが切れた時だけ
                 continue
-            if resp.status_code in _RETRY_STATUS and attempt < self._max_tries - 1 and method != "DELETE":
+            retry = _RETRY_STATUS if method == "GET" else {429, 503}  # 上げる・消すは「混雑」の時だけ再試行（二重に上がった残骸を作らない）
+            if resp.status_code in retry and attempt < self._max_tries - 1:
                 ra = resp.headers.get("Retry-After", "")
                 self._sleep(min(float(ra), 30) if ra.replace(".", "", 1).isdigit() else 1.5 * (attempt + 1))
                 continue
@@ -253,7 +256,7 @@ def convert_many_graph(paths: list[Path], token_fn, drive_base: str, workers: in
     """複数の Word を同時に PDF へ。戻り値 {path: (pdf_bytes|None, error)}。on_done(path, n_done, n_total) で進み具合。"""
     batch = _GraphBatch(token_fn, drive_base, http_factory=http_factory, sleep=sleep)
     out: dict = {}
-    paths = list(paths)
+    paths = list(dict.fromkeys(paths))  # 同じファイルを2回変換しない（進み具合の件数もそろう）
     if not paths:
         return out
     try:
@@ -267,7 +270,6 @@ def convert_many_graph(paths: list[Path], token_fn, drive_base: str, workers: in
             out[p] = f.result()
             if on_done:
                 on_done(p, len(out), len(paths))
-    convert_many_graph.last_token_calls = batch.token_calls
     return out
 
 

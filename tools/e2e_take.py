@@ -23,11 +23,32 @@ SHOT.mkdir(parents=True, exist_ok=True)
 PORT = 8611
 
 
+def idle(page):
+    """再描画が終わるまで待つ（描き直しの途中は古い画面と新しい画面が重なり、古い方へ入れたファイルは消える）。"""
+    page.wait_for_timeout(300)
+    for _ in range(120):
+        running = page.locator('[data-testid="stStatusWidget"]').count() and page.locator('[data-testid="stStatusWidget"]').first.is_visible()
+        if not running and page.locator('[data-testid="stTab"]').count() <= 3:
+            return
+        page.wait_for_timeout(250)
+
+
+def upload(page, label, files):
+    """入れた後、その欄にファイル名が出たことまで確かめる（入ったつもりで進まない）。"""
+    files = files if isinstance(files, list) else [files]
+    idle(page)
+    box = page.locator('[data-testid="stFileUploader"]', has_text=label).last
+    box.locator('input[type=file]').set_input_files(files)
+    expect(box.get_by_text(Path(files[0]).name)).to_be_visible(timeout=30000)
+    idle(page)
+
+
 def uploader(page, label):
     return page.locator('[data-testid="stFileUploader"]', has_text=label).locator('input[type=file]')
 
 
 def tab(page, name):
+    idle(page)
     loc = page.get_by_role("tab", name=name)
     for _ in range(60):  # 再描画中は古い画面と新しい画面が一瞬重なる
         if loc.count() == 1:
@@ -54,18 +75,18 @@ def main():
             page.goto(f"http://localhost:{PORT}/")
             expect(page.get_by_text("事業所一覧（36協定管理Excel）")).to_be_visible(timeout=30000)
             t0 = time.time()
-            uploader(page, "36協定管理Excel").set_input_files(str(DEMO / "事業所一覧.xlsx"))
-            expect(page.get_by_text("3 件")).to_be_visible(timeout=30000)
+            upload(page, "36協定管理Excel", str(DEMO / "事業所一覧.xlsx"))
+            expect(page.get_by_text("3 件 のデータを読み取りました").first).to_be_visible(timeout=30000)
             print(f"Excel読込 {time.time() - t0:.1f}秒")
 
             # --- e-Gov ZIP ---
             tab(page, "🗂 e-Gov読込ZIP")
-            uploader(page, "事務所の設定").set_input_files(str(DEMO / "事務所ツール.html"))
-            uploader(page, "返送された署名済みPDF").set_input_files([str(x) for x in (DEMO / "返送PDF").iterdir()])
-            uploader(page, "社会保険労務士証票PDF").set_input_files([str(x) for x in (DEMO / "証票").iterdir()][0])
-            uploader(page, "前年の e-Gov 保存ZIP").set_input_files([str(x) for x in (DEMO / "前年ZIP").iterdir()])
+            upload(page, "事務所の設定", str(DEMO / "事務所ツール.html"))
+            upload(page, "返送された署名済みPDF", [str(x) for x in (DEMO / "返送PDF").iterdir()])
+            upload(page, "社会保険労務士証票PDF", [str(x) for x in (DEMO / "証票").iterdir()][0])
+            upload(page, "前年の e-Gov 保存ZIP", [str(x) for x in (DEMO / "前年ZIP").iterdir()])
             t0 = time.time()
-            uploader(page, "協定書の Word").set_input_files([str(x) for x in (DEMO / "協定書").iterdir()])
+            upload(page, "協定書の Word", [str(x) for x in (DEMO / "協定書").iterdir()])
             try:
                 expect(page.get_by_text("突き合わせ結果")).to_be_visible(timeout=60000)
             except AssertionError:
@@ -90,17 +111,17 @@ def main():
 
             # --- 状況管理 ---
             tab(page, "📊 状況管理")
-            expect(page.get_by_text("送付 → 返送 → ZIP作成 の進み具合")).to_be_visible()
+            expect(page.get_by_text("下書き → 返送 → ZIP作成 の進み具合")).to_be_visible()
             page.wait_for_timeout(500)
             page.screenshot(path=str(SHOT / "3_status.png"), full_page=True)
             metrics = page.locator('[data-testid="stMetric"]').all_inner_texts()
             print("状況:", [m.replace("\n", " ") for m in metrics])
             assert any("ZIP作成済" in m and "1 件" in m for m in metrics), metrics
-            assert any("未送付" in m and "2 件" in m for m in metrics), metrics
+            assert any("未着手" in m and "2 件" in m for m in metrics), metrics
 
             # --- 送付（従来の流れ）：変換できない時にエラーが画面に残るか ---
             tab(page, "📨 送付（メール下書き）")
-            uploader(page, "完成済み36協定書").set_input_files([str(x) for x in (DEMO / "協定書").iterdir()])
+            upload(page, "完成済み36協定書", [str(x) for x in (DEMO / "協定書").iterdir()])
             expect(page.get_by_text("マッチ: 1/3")).to_be_visible(timeout=30000)
             page.get_by_role("button", name="📄 PDFを準備する").click()
             page.wait_for_timeout(3000)
