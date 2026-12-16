@@ -17,6 +17,7 @@ from pathlib import Path
 
 from lxml import etree
 
+from .word_reader import is_drv_text
 from .textutil import (PREF_KANA, ad_key, ad_loose, add_year_minus_day, add_years_r, co_key, dkey, flat, fmt_r, han,
                        kana_full, nfkc, parse_r, pref_of, r2d, zen, zen_kana)
 from .zipio import make_zip
@@ -30,10 +31,17 @@ PROC = {
     '特別': {'id': '4950013320677000', 'name': '時間外労働・休日労働に関する協定届（各事業場単位による届出）（特別条項付き）／電子申請',
            'forms': [['495013320677030392', '0005', '時間外労働／休日労働に関する協定届【様式第９号の２（第１６条第１項関係）】（一般条項）'],
                      ['495013320677030402', '0005', '時間外労働／休日労働に関する協定届【様式第９号の２（第１６条第１項関係）】（特別条項）']]},
+    '運転': {'id': '4950013320934000', 'name': '時間外労働・休日労働に関する協定届（自動車運転者）（各事業場単位による届出）（特別条項付き）／電子申請',
+           'forms': [['495013320934031155', '0002', '時間外労働／休日労働に関する協定届【様式第９号の３の５（第７０条関係）】（一般条項）'],
+                     ['495013320934031165', '0002', '時間外労働／休日労働に関する協定届【様式第９号の３の５（第７０条関係）】（特別条項）']]},
     '変形': {'id': '4950013309667000', 'name': '１年単位の変形労働時間制に関する協定届／電子申請',
            'forms': [['495013309667023097', '0004', '１年単位の変形労働時間制に関する協定届【様式第４号（第１２条の４第６項関係）】']]},
 }
 DRIVER_PID = '4950013320934000'
+KIND_LABEL = {'一般': '一般条項のみ', '特別': '特別条項付き', '運転': '自動車運転者'}
+JIYU_NAMES = {"1": "予算・決算・経理業務", "2": "人事業務（採用・異動等）", "3": "事業計画・経営計画の策定、見直し", "4": "株主総会への対応", "5": "大規模なシステム等の導入、更新", "6": "新規事業・プロジェクトの立ち上げ", "7": "事務所の新設・移転", "8": "顧客等の都合による仕様変更への対応、納期のひっ迫", "9": "季節的要因等による受注・一般顧客の集中による業務の繁忙", "10": "天候不順等の自然的な要因による業務増加", "11": "急な離職等による人員不足", "12": "取引先、官公庁等への対応", "13": "クレームへの対応", "14": "機械の故障等トラブルへの対応", "15": "災害、重大な事故からの復旧", "16": "その他（事由不明を含む。）"}
+GYOMU_NAMES = {"1": "管理的職業従事者", "2": "医師", "3": "専門的・技術的職業従事者", "4": "事務従事者", "5": "販売従事者", "6": "サービス職業従事者", "7": "生活衛生サービス職業従事者", "8": "飲食物調理従事者", "9": "保安職業従事者", "10": "農林漁業従事者", "11": "生産工程従事者", "12": "輸送・機械運転従事者", "13": "自動車運転従事者", "14": "建設・採掘従事者", "15": "運搬・掃除・包装等従事者", "16": "分類不能の職業"}
+DRV_SECT = '自動車の運転の業務に従事する労働者'
 SHO_DISPLAY = {'龍ケ崎': '龍ヶ崎'}
 KANJI_ROW = ['一', '二', '三', '四', '五', '六', '七', '八']
 MEASURE_TAGS = ['面接指導の実施', '深夜労働の回数制限', '休息時間の確保', '代休等の付与', '健康診断の実施', '年休取得の促進', '相談窓口の設置', '配置転換', '産業医等による保健指導等', 'その他']
@@ -47,6 +55,19 @@ GENBA_BY_JIGYO = [('01', '11'), ('03', '14'), ('06', '10'), ('07', '10'), ('04',
 HOL_UNIT = {'1か月': '1', '1ヶ月': '1', '1ヵ月': '1', '1箇月': '1', '1週間': '2', '2週間': '3', '4週間': '4', '2か月': '5', '3か月': '6'}
 HOJIN_KANA = [('株式会社', 'カブシキガイシャ'), ('有限会社', 'ユウゲンガイシャ'), ('合同会社', 'ゴウドウガイシャ'), ('医療法人', 'イリョウホウジン'), ('社会福祉法人', 'シャカイフクシホウジン')]
 TITLE_RE = re.compile(r'(代表取締役社長|代表取締役|取締役社長|代表社員|代表理事|理事長|院長|所長|工場長|支店長|営業所長|店長|社長|会長|事業主|代表者)')
+
+
+def _num(v, empty=0):
+    """数の欄を数にする（JSの +v と同じ向き）。空・読めない値は empty。"""
+    if v is None or v == '':
+        return empty
+    if isinstance(v, (int, float)):
+        return v
+    try:
+        f = float(str(v).strip())
+        return int(f) if f.is_integer() else f
+    except ValueError:
+        return empty
 
 
 def first_rule(text, rules):
@@ -181,13 +202,13 @@ def read_egov_zip(data: bytes, fname: str) -> dict:
 def prev_general(p):
     if not p:
         return None
-    return next((p["forms"][f] for f in ('495013320681030430', '495013320677030392', '495013320676030370') if f in p["forms"]), None)
+    return next((p["forms"][f] for f in ('495013320681030430', '495013320677030392', '495013320676030370', '495013320934031155') if f in p["forms"]), None)
 
 
 def prev_special(p):
     if not p:
         return None
-    return next((p["forms"][f] for f in ('495013320677030402', '495013320676030376') if f in p["forms"]), None)
+    return next((p["forms"][f] for f in ('495013320677030402', '495013320676030376', '495013320934031165') if f in p["forms"]), None)
 
 
 def prev_henkei(p):
@@ -385,8 +406,23 @@ def build_model(Wd, J, prevs, kyoku_default, today, no_date_shift=False):
     pany = p36 or pH
     M["biz"] = resolve_biz(Wd, J, pg, ps, ph, pany["kousei"] if pany else None, src, M["bizNotes"], ikk_all)
     M["ikk"] = next((x for x in ikk_all if co_key(x["name"]) == co_key(M["biz"]["name"])), None)
-    M["kind"] = '特別' if Wd.get("sp") else '一般'
-    M["make36"] = not Wd.get("driver") and len(Wd["ot"]["rows"]) > 0
+    # 版2.4：様式（一般／特別／自動車運転者）は協定書を基本に、前年の届出の様式で補う
+    M["psRaw"] = ps
+    M["kindNotes"] = []
+    ppid = p36.get("pid") if p36 else None
+    ps_drv = ps is not None and any(c.tag == DRV_SECT for c in _children(a_root(ps)))
+    M["psDrv"] = ps_drv
+    prev_kind = '運転' if (ppid == DRIVER_PID or ps_drv) else ('特別' if ps is not None else ('一般' if ppid == '4950013320681000' else None))
+    word_kind = '運転' if Wd.get("driver") else ('特別' if Wd.get("sp") else '一般')
+    M["kind"], src["kind"] = word_kind, 'Word'
+    if prev_kind == '運転' and word_kind != '運転':
+        M["kind"], src["kind"] = '運転', '前年ZIP'
+        M["kindNotes"].append('前年は自動車運転者の様式（第9号の3の5）で届け出ているため、同じ様式にしました')
+    elif prev_kind == '特別' and word_kind == '一般':
+        M["kind"], src["kind"] = '特別', '前年ZIP'
+        M["kindNotes"].append('協定書から特別条項を読み取れませんでしたが、前年は特別条項付きで届け出ているため、特別条項付きにしました（内容は前年の届出から）')
+    elif prev_kind and prev_kind != word_kind:
+        M["kindNotes"].append(f"前年の届出の様式（{KIND_LABEL[prev_kind]}）と今回の協定書の内容が異なります（協定書を採用）")
     M["makeH"] = bool(Wd.get("hasHenkei"))
     if pg is not None and leaf(pg, '労働保険番号/基幹番号'):
         M["lh"] = '-'.join(han(leaf(pg, '労働保険番号/' + k) or '') for k in ('府県', '所掌', '管轄', '基幹番号', '枝番号'))
@@ -439,13 +475,33 @@ def build_model(Wd, J, prevs, kyoku_default, today, no_date_shift=False):
                                          "d1": num(f"{b}/延長することができる時間数/一日/法定労働時間を超える時間数/時間"),
                                          "m1": num(f"{b}/延長することができる時間数/一箇月/法定労働時間を超える時間数/時間"),
                                          "y1": num(f"{b}/延長することができる時間数/一年/法定労働時間を超える時間数/時間")})
-    w_count = {k: len([r for r in Wd["ot"]["rows"] if r["kubun"] == k]) for k in ('①', '②')}
+    # 版2.4：協定書（Word）から時間外の表を読めない時は、前年の届出の行で作る
+    rows = [dict(r) for r in Wd["ot"]["rows"]]
+    M["noOtWord"] = not rows
+    if not rows and (prev_rows['①'] or prev_rows['②']):
+        for k in ('①', '②'):
+            for p in prev_rows[k]:
+                gt = GYOMU_NAMES.get(p["g"] or '') or '（前年の届出の業務）'
+                rows.append({"kubun": k, "jiyu": JIYU_NAMES.get(p["j"] or '', ''), "gyomu": gt, "gyomuList": [gt], "drv": False, "n": None,
+                             "d1": p["d1"], "m1": p["m1"], "y1": p["y1"], "fromPrev": True})
+        M["kindNotes"].append('協定書（Word）から時間外労働の表を読み取れなかったため、前年の届出の行（業務・事由・時間数）で36協定を作成しました。時間数が今回の協定書と同じか確認してください')
+    # 版2.4：協定書で1行にまとめた業務を、前年の届出の行数に合わせて業務ごとに分ける
+    for k in ('①', '②'):
+        wr = [r for r in rows if r["kubun"] == k]
+        if len(prev_rows[k]) > len(wr) and any(len(r["gyomuList"]) > 1 for r in wr):
+            new = []
+            for r in rows:
+                if r["kubun"] == k and len(r["gyomuList"]) > 1:
+                    new.extend({**r, "gyomu": g.strip(), "gyomuList": [g.strip()], "splitFrom": r["gyomu"], "drv": is_drv_text(g), "n": None}
+                               for g in r["gyomuList"])
+                else:
+                    new.append(r)
+            rows = new
+    w_count = {k: len([r for r in rows if r["kubun"] == k]) for k in ('①', '②')}
     used = {'①': set(), '②': set()}
 
     def match_prev(r, k):
         L = prev_rows[r["kubun"]]
-        if not L:
-            return None
         m, how = None, ''
         if len(L) == w_count[r["kubun"]]:
             m, how = (L[k - 1] if k - 1 < len(L) else None), '順番'
@@ -457,6 +513,17 @@ def build_model(Wd, J, prevs, kyoku_default, today, no_date_shift=False):
         if m:
             used[r["kubun"]].add(m["n"])
             return {**m, "how": how}
+        # 版2.4：区分（①②）をまたいで、時間数が同じ行、または前年も今回も1行だけの場合は対応させる
+        ok = '②' if r["kubun"] == '①' else '①'
+        L2 = prev_rows[ok]
+        m = next((p for p in L2 if p["n"] not in used[ok] and p["d1"] == r["d1"] and p["m1"] == r["m1"] and p["y1"] == r["y1"]), None)
+        if not m and len(rows) == 1 and len(prev_rows['①']) + len(prev_rows['②']) == 1:
+            m = L2[0] if L2 else None
+        if m:
+            used[ok].add(m["n"])
+            M["kindNotes"].append(f"時間外労働「{flat(r['gyomu'])}」は、協定書では{'①（下記2に該当しない労働者）' if r['kubun'] == '①' else '②（1年単位の変形労働時間制）'}の欄ですが、"
+                                  f"前年の届出では{ok}の欄でした。協定書どおり{r['kubun']}で作成しています（前年の内容は引き継ぎ済み）")
+            return {**m, "how": '時間数'}
         return None
 
     def gyomu_code(text):
@@ -466,20 +533,46 @@ def build_model(Wd, J, prevs, kyoku_default, today, no_date_shift=False):
         return g
     M["ot"] = []
     cnt = {'①': 0, '②': 0}
-    for i, r in enumerate(Wd["ot"]["rows"]):
+    for i, r in enumerate(rows):
         cnt[r["kubun"]] += 1
         pm = match_prev(r, cnt[r["kubun"]])
         M["ot"].append({"kubun": r["kubun"], "jiyuText": r["jiyu"], "gyomuText": r["gyomu"], "multi": len(r["gyomuList"]) > 1,
+                        "splitFrom": r.get("splitFrom"), "drv": bool(r.get("drv")),
                         "jiyu": pick(f"ot{i}j", pm and pm["j"], first_rule(r["jiyu"], JIYU_RULES) or '16'),
                         "gyomu": pick(f"ot{i}g", pm and pm["g"], gyomu_code(r["gyomu"])), "prev": pm, "prevExists": pg is not None,
                         "n": r["n"] if r["n"] is not None else '', "sh": 8, "sm": 0, "d1": r["d1"], "m1": r["m1"], "y1": r["y1"]})
+    # 版2.4：運転の様式では、業務の種類が「12 輸送・機械運転」「13 自動車運転」の行も運転業務とみなす
+    if M["kind"] == '運転':
+        for o in M["ot"]:
+            if not o["drv"] and str(o["gyomu"]) in ('12', '13') and not re.search(r"機械運転|クレーン|フォークリフト", flat(o["gyomuText"])):
+                o["drv"] = True
+        if not any(o["drv"] for o in M["ot"]) and len(M["ot"]) == 1:
+            M["ot"][0]["drv"] = True
     hk = Wd.get("henkei") or {}
     if hk.get("daily"):
         for o in M["ot"]:
             if o["kubun"] == '②':
                 o["sh"], o["sm"] = hk["daily"]
+    # 版2.4：協定書に時間外の表も休日の表も無い時は、前年の届出の休日労働の行で作る
+    hrows = [dict(h) for h in Wd["hol"]]
+    prev_hol_n = len([n for n in (1, 2) if leaf(pg, f"休日労働{n}/業務の種類/上段括弧なし/選択項目") or leaf(pg, f"休日労働{n}/休日労働をさせる必要のある具体的事由/選択項目")])
+    if not hrows and M["noOtWord"] and prev_hol_n:
+        def _hm(n, which):
+            b = f"休日労働{n}/労働させることができる法定休日における始業及び終業の時刻/{which}"
+            x = leaf(pg, f"{b}/時")
+            return [int(x), int(leaf(pg, f"{b}/分") or 0)] if x not in (None, '') else None
+        for n in range(1, prev_hol_n + 1):
+            gt = GYOMU_NAMES.get(leaf(pg, f"休日労働{n}/業務の種類/上段括弧なし/選択項目") or '', '')
+            cnt_v = leaf(pg, f"休日労働{n}/労働させることができる法定休日の日数/休日回数")
+            hrows.append({"jiyu": JIYU_NAMES.get(leaf(pg, f"休日労働{n}/休日労働をさせる必要のある具体的事由/選択項目") or '', ''), "gyomu": gt, "gyomuList": [gt],
+                          "kyujitsu": '', "nissu": '', "unit": '', "count": int(cnt_v) if cnt_v and cnt_v.isdigit() and int(cnt_v) else None,
+                          "prevUnit": leaf(pg, f"休日労働{n}/労働させることができる法定休日の日数/選択項目") or '',
+                          "start": _hm(n, '始業時刻'), "end": _hm(n, '終業時刻'), "n": None})
+    if prev_hol_n > len(hrows) and any(len(h["gyomuList"]) > 1 for h in hrows):
+        hrows = [x for h in hrows for x in ([{**h, "gyomu": g.strip(), "gyomuList": [g.strip()], "splitFrom": h["gyomu"], "n": None} for g in h["gyomuList"]]
+                                             if len(h["gyomuList"]) > 1 else [h])]
     M["hol"] = []
-    for i, h in enumerate(Wd["hol"][:2]):
+    for i, h in enumerate(hrows[:2]):
         base = f"休日労働{i + 1}"
         k = h["kyujitsu"]
         if re.search(r"勤務計画|カレンダー|シフト", k):
@@ -493,34 +586,70 @@ def build_model(Wd, J, prevs, kyoku_default, today, no_date_shift=False):
         else:
             kr = '11' if k else '10'
         pj, pgy = leaf(pg, f"{base}/休日労働をさせる必要のある具体的事由/選択項目"), leaf(pg, f"{base}/業務の種類/上段括弧なし/選択項目")
-        M["hol"].append({"prev": {"j": pj, "g": pgy} if (pj or pgy) else None, "jiyuText": h["jiyu"], "gyomuText": h["gyomu"],
+        M["hol"].append({"prev": {"j": pj, "g": pgy} if (pj or pgy) else None, "splitFrom": h.get("splitFrom"), "jiyuText": h["jiyu"], "gyomuText": h["gyomu"],
                          "jiyu": pick(f"h{i}j", pj, first_rule(h["jiyu"], JIYU_RULES) or '16'),
                          "gyomu": pick(f"h{i}g", pgy, gyomu_code(h["gyomu"])),
                          "kyujitsu": pick(f"h{i}k", leaf(pg, f"{base}/所定休日/選択項目"), kr),
-                         "unit": HOL_UNIT.get(h["unit"], ''), "count": h["count"] if h["count"] is not None else '',
+                         "unit": HOL_UNIT.get(h["unit"], '') or h.get("prevUnit", ''), "count": h["count"] if h["count"] is not None else '',
                          "sh": h["start"][0] if h["start"] else '', "sm": h["start"][1] if h["start"] else '',
                          "eh": h["end"][0] if h["end"] else '', "em": h["end"][1] if h["end"] else '', "n": h["n"] if h["n"] is not None else ''})
     M["sp"] = None
     M["spJiyuPrev"] = None
     M["measDiff"] = None
+    M["measFromPrev"] = None
+    mt_prev = ('限度時間を超えて労働させる労働者に対する健康及び福祉を確保するための措置' if ps_drv
+               else '限度時間を超えて労働する労働者に対する健康及び福祉を確保するための措置')
+    if not Wd.get("sp") and M["kind"] != '一般' and ps is not None:
+        # 版2.4：協定書に特別条項が無いが前年が特別条項付き＝前年の届出の値で作る
+        R = f"{DRV_SECT}/一行目" if ps_drv else '一行目'
+        mh = ('延長することができる時間数及び休日労働の時間数/法定労働時間を超える時間数' if ps_drv
+              else '延長することができる時間数及び休日労働の時間数/法定労働時間を超える労働時間数')
+
+        def num(path):
+            return _num(leaf(ps, path), '')
+        meas = [i + 1 for i, t in enumerate(MEASURE_TAGS) if leaf(ps, f"{mt_prev}/チェックボックス/{t}")]
+        M["sp"] = {"d1": num(f"{R}/一日/延長することができる時間数/法定労働時間を超える時間数/時間"), "m1": num(f"{R}/一箇月/{mh}/時間"),
+                   "count": num(f"{R}/一箇月/限度時間を超えて労働させることができる回数"),
+                   "y1": num(f"{R}/一年/延長することができる時間数/法定労働時間を超える時間数/時間"),
+                   "rate": num(f"{R}/一箇月/限度時間を超えた場合の割増賃金率/数値入力") or 25,
+                   "tetsuzuki": leaf(ps, '限度時間を超えて労働させる場合における手続/選択項目') or '1', "meas": meas,
+                   "mtext": leaf(ps, f"{mt_prev}/具体的内容") or '、'.join(MEASURE_TEXT[v] for v in meas if v in MEASURE_TEXT)}
+        src["sp"], src["meas"] = '前年ZIP', '前年ZIP'
+        M["kindNotes"].append('特別条項の時間数・回数・割増率・健康福祉確保措置は前年の届出の値です。今回の協定書と合っているか確認してください')
+    elif not Wd.get("sp") and M["kind"] != '一般':
+        M["sp"] = {"d1": '', "m1": '', "count": '', "y1": '', "rate": 25, "tetsuzuki": '1', "meas": [], "mtext": ''}
+        src["sp"] = '推定'
+        M["kindNotes"].append('特別条項の内容を協定書・前年の届出から読み取れません。下の特別条項の欄に入力してください')
     if Wd.get("sp"):
-        mt = '限度時間を超えて労働する労働者に対する健康及び福祉を確保するための措置'
+        mt = mt_prev
         meas = list(Wd["sp"]["measures"])
         src["meas"] = 'Word'
         pm = [i + 1 for i, t in enumerate(MEASURE_TAGS) if ps is not None and leaf(ps, f"{mt}/チェックボックス/{t}")]
         if not meas and pm:
             meas, src["meas"] = pm, '前年ZIP'
         M["measDiff"] = pm if (Wd["sp"]["measures"] and pm and pm != Wd["sp"]["measures"]) else None
-        d1 = leaf(ps, '一行目/一日/延長することができる時間数/法定労働時間を超える時間数/時間') if ps is not None else None
+        # 版2.4：協定書から読めた措置が前年の届出の一部だけなら、前年の届出（選択と具体的内容）を引き継ぐ
+        if M["measDiff"] and all(v in pm for v in Wd["sp"]["measures"]):
+            meas, src["meas"] = pm, '前年ZIP'
+            M["measFromPrev"] = leaf(ps, f"{mt}/具体的内容") or ''
+            M["measDiff"] = None
+            M["kindNotes"].append('健康福祉確保措置は、協定書から読み取れた番号が前年の届出の一部だったため、前年の届出（' + '・'.join(map(str, pm)) + '番）を引き継ぎました')
+        d1 = None
+        if ps is not None:
+            d1 = (leaf(ps, '一行目/一日/延長することができる時間数/法定労働時間を超える時間数/時間')
+                  or leaf(ps, f'{DRV_SECT}/一行目/一日/延長することができる時間数/法定労働時間を超える時間数/時間'))
         wd1 = Wd["sp"].get("d1")
         M["sp"] = {"m1": Wd["sp"]["m1"], "y1": Wd["sp"]["y1"], "count": Wd["sp"]["count"],
                    "rate": Wd["sp"]["rate"] if Wd["sp"]["rate"] is not None else 25, "tetsuzuki": Wd["sp"]["tetsuzuki"],
                    "d1": wd1 if wd1 is not None else (d1 if d1 is not None else ''), "meas": meas}
         if wd1 is None and d1 is not None:
             src["spd1"] = '前年ZIP'
-        M["sp"]["mtext"] = '、'.join(MEASURE_TEXT[v] for v in meas if v in MEASURE_TEXT)
+        M["sp"]["mtext"] = M["measFromPrev"] or '、'.join(MEASURE_TEXT[v] for v in meas if v in MEASURE_TEXT)
         if ps is not None and leaf(ps, '一行目/臨時的に限度時間を超えて労働させることができる場合/選択項目'):
             M["spJiyuPrev"] = ps
+    M["make36"] = len(M["ot"]) > 0  # 版2.4：自動車運転者の様式にも対応したため、運転でも作る
+    if M["kind"] != '一般' and not M["sp"]:
+        M["sp"] = {"d1": '', "m1": '', "count": '', "y1": '', "rate": 25, "tetsuzuki": '1', "meas": [], "mtext": ''}
     M.update({"seiritsu": '', "todokede": '', "repTitle": '', "repName": '', "senshutsu": '2'})
     if M["makeH"]:
         H = hk
@@ -575,12 +704,20 @@ def apply_manual(M, manual: dict):
         mark = SCREEN_SRC.get(k)
         if mark:
             M["src"][mark] = '画面'  # 人が入れた値＝「推定」「前年ZIP」の印・注意を出さない
+    if "kind" in (manual.get("overrides") or {}):  # 版2.4：画面で様式を選び直した時
+        if M["kind"] != '一般' and not M.get("sp"):
+            M["sp"] = {"d1": '', "m1": '', "count": '', "y1": '', "rate": 25, "tetsuzuki": '1', "meas": [], "mtext": ''}
+        if M["kind"] == '運転' and not any(o.get("drv") for o in M["ot"]):
+            for o in M["ot"]:
+                o["drv"] = is_drv_text(o["gyomuText"]) or str(o["gyomu"]) in ('12', '13')
+    for o in M["ot"]:
+        o["drv"] = bool(o.get("drv"))
     estimate_gaito(M)  # 手書きの人数を画面で入れた後にも、1年変形の該当労働者数を埋める
     return M
 
 
 # 画面で入れた欄 → 出どころの印（src のキー）
-SCREEN_SRC = {"h.gaito": "hgaito", "h.joji": "hjoji", "h.jigyoText": "hjigyo", "lh": "lh", "sp.meas": "meas"}
+SCREEN_SRC = {"kind": "kind", "h.gaito": "hgaito", "h.joji": "hjoji", "h.jigyoText": "hjigyo", "lh": "lh", "sp.meas": "meas"}
 
 
 def hol_count(M, i):
@@ -693,7 +830,10 @@ def fill_36_general(F, M, J, sign_here):
             F.set(f"事業の所在地/電話/{k}", zen(t[i]))
     F.date('協定の有効期間の上段括弧なし/開始年月日', M["effStart"])
     F.date('協定の有効期間の上段括弧なし/終了年月日', M["effEnd"])
-    F.set('所定労働時間の1日', '１日')
+    try:
+        F.set('所定労働時間の1日', '１日')  # 自動車運転者の様式（9号の3の5）には無い欄
+    except KeyError:
+        pass
     F.date('延長することができる時間数の起算日', M["kisan"])
     c = {'①': 0, '②': 0}
     for o in M["ot"]:
@@ -753,6 +893,37 @@ def fill_36_special(F, M, J):
     F.set('時間外労働及び休日労働を合算した時間数の確認チェックボックス', '1')
     fill_sign(F, M, J)
 
+
+def fill_36_driver(F, M, J):
+    """自動車運転者の様式（第9号の3の5）の特別条項（客様ツール版2.4 fill36Driver）。運転業務と、それ以外の者を別の欄に各4行まで。"""
+    sp, ps = M["sp"], M.get("psRaw")
+    F.date('一年の起算日', M["kisan"])
+    idx = {'drv': 0, 'oth': 0}
+    for o in M["ot"]:
+        g = 'drv' if o.get("drv") else 'oth'
+        if idx[g] >= 4:
+            continue
+        sect = DRV_SECT if o.get("drv") else '下記2以外の者'
+        b = f"{sect}/{KANJI_ROW[idx[g]]}行目"
+        idx[g] += 1
+        pj = leaf(ps, f"{b}/臨時的に限度時間を超えて労働させることができる場合/選択項目") if ps is not None else None
+        F.set(f"{b}/臨時的に限度時間を超えて労働させることができる場合/選択項目", pj or o["jiyu"])
+        F.set(f"{b}/業務の種類/上段括弧なし/選択項目", o["gyomu"])
+        F.set(f"{b}/労働者数", o["n"])
+        if sp["d1"] != '' and sp["d1"] is not None:
+            F.hm(f"{b}/一日/延長することができる時間数/法定労働時間を超える時間数", sp["d1"])
+        F.set(f"{b}/一箇月/限度時間を超えて労働させることができる回数", sp["count"])
+        F.hm(f"{b}/一箇月/延長することができる時間数及び休日労働の時間数/法定労働時間を超える時間数", sp["m1"])
+        F.set(f"{b}/一箇月/限度時間を超えた場合の割増賃金率/数値入力", sp["rate"])
+        F.hm(f"{b}/一年/延長することができる時間数/法定労働時間を超える時間数", sp["y1"])
+        F.set(f"{b}/一年/限度時間を超えた場合の割増賃金率/数値入力", sp["rate"])
+    F.set('限度時間を超えて労働させる場合における手続/選択項目', sp["tetsuzuki"])
+    mt = '限度時間を超えて労働させる労働者に対する健康及び福祉を確保するための措置'
+    for v in sp["meas"]:
+        F.set(f"{mt}/チェックボックス/{MEASURE_TAGS[v - 1]}", v)
+    F.set(f"{mt}/具体的内容", zen(sp["mtext"] or ''))
+    F.set('時間外労働及び休日労働を合算した時間数の確認チェックボックス', '1')
+    fill_sign(F, M, J)
 
 def fill_henkei(F, M, J):
     x = M["h"]
@@ -996,19 +1167,35 @@ def law_check(M, today):
                 E.append(f"休日労働{i + 1}行目の労働者数が未入力")
         if len([o for o in M["ot"] if o["kubun"] == '①']) > 4 or len([o for o in M["ot"] if o["kubun"] == '②']) > 4:
             E.append('時間外労働の行が4行を超える（e-Govは各区分4行まで。協定書を添付し主要な行を入力）')
+        if M["kind"] == '運転':
+            sp = M["sp"]
+            nn = _num
+            if nn(sp["y1"]) > 960:
+                E.append('特別条項（自動車運転者）の1年が960時間を超える')
+            if not any(o.get("drv") for o in M["ot"]):
+                Wn.append('自動車運転の業務の行がありません（時間外労働の表で「自動車運転の業務」に印を付けてください）')
+            if len([o for o in M["ot"] if o.get("drv")]) > 4 or len([o for o in M["ot"] if not o.get("drv")]) > 4:
+                E.append('特別条項の行が区分ごとに4行を超えます')
+            if not sp["meas"]:
+                E.append('健康福祉確保措置が未選択')
+            if len(sp["mtext"] or '') > 42:
+                E.append('措置の具体的内容が42字を超える')
+            if nn(sp["rate"]) < 25:
+                I.append('限度時間超えの割増率が25％未満')
         if M["kind"] == '特別':
             sp = M["sp"]
-            if (sp["m1"] or 0) >= 100:
+            sp_n = {k: _num(sp.get(k)) for k in ("m1", "y1", "count", "rate")}
+            if sp_n["m1"] >= 100:
                 E.append('特別条項の1箇月が100時間以上')
-            if (sp["y1"] or 0) > 720:
+            if sp_n["y1"] > 720:
                 E.append('特別条項の1年が720時間を超える')
-            if (sp["count"] or 0) > 6:
+            if sp_n["count"] > 6:
                 E.append('特別条項の回数が年6回を超える')
             if not sp["meas"]:
                 E.append('健康福祉確保措置が未選択')
             if len(sp["mtext"] or '') > 42:
                 E.append('措置の具体的内容が42字を超える')
-            if sp["rate"] < 25:
+            if sp_n["rate"] < 25:
                 I.append('限度時間超えの割増率が25％未満')
     if M["makeH"]:
         x = M["h"]
@@ -1127,7 +1314,7 @@ def build_all(M, JC, office, attach_in: dict, today, inin_pdf_fn=None, root=None
     R = BuildResult(model=M)
     J = biz_j(M, JC)
     E, Wn, I = law_check(M, today)
-    W_combined = bool(M["W"].get("hasHenkei") and M["make36"])
+    W_combined = bool(M["W"].get("hasHenkei") and not M["W"].get("sepH") and M["make36"])  # 版2.4：別々のWordなら協定書PDFも別
     att_list = []
     if M["make36"]:
         att_list.append(('k36', '協定書', '36協定書（返送された署名済みPDF）'))
@@ -1182,9 +1369,9 @@ def build_all(M, JC, office, attach_in: dict, today, inin_pdf_fn=None, root=None
             G = Form((TEMPLATES / P["id"] / f"{P['forms'][0][0]}_01.xml").read_bytes())
             fill_36_general(G, M, J, M["kind"] == '一般')
             forms.append((P['forms'][0][0], G))
-            if M["kind"] == '特別':
+            if M["kind"] in ('特別', '運転'):
                 Sx = Form((TEMPLATES / P["id"] / f"{P['forms'][1][0]}_01.xml").read_bytes())
-                fill_36_special(Sx, M, J)
+                (fill_36_driver if M["kind"] == '運転' else fill_36_special)(Sx, M, J)
                 forms.append((P['forms'][1][0], Sx))
         else:
             F = Form((TEMPLATES / P["id"] / f"{P['forms'][0][0]}_01.xml").read_bytes())
@@ -1208,7 +1395,8 @@ def build_all(M, JC, office, attach_in: dict, today, inin_pdf_fn=None, root=None
             I.append(f"{lab}：提出先コード未登録のため提出先は空欄。e-Govの「提出先選択」で{M['kyoku']} {M['sho']}労働基準監督署を選んでください")
         kxml = build_kousei(P, M, J, JC, attach, code, office["renrakusaki"])
         results.append((j, P, forms, kxml, attach))
-    if M["sp"] and M["src"].get("meas") == '前年ZIP':
+    Wn.extend('様式・前年との対応：' + n for n in M.get("kindNotes") or [])
+    if M["sp"] and M["src"].get("meas") == '前年ZIP' and not M.get("measFromPrev") and M["src"].get("sp") != '前年ZIP':
         Wn.append('健康福祉確保措置が協定書に記載されていないため、前年の届出の選択を使いました（協定書への追記をおすすめします）')
     Wn.extend('協定書：' + w for w in M["W"]["warn"])
     if M["measDiff"]:

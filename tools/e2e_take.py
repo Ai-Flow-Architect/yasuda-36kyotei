@@ -83,7 +83,7 @@ def main():
             tab(page, "🗂 e-Gov読込ZIP")
             upload(page, "事務所の設定", str(DEMO / "事務所ツール.html"))
             upload(page, "返送された署名済みPDF", [str(x) for x in (DEMO / "返送PDF").iterdir()])
-            upload(page, "社会保険労務士証票PDF", [str(x) for x in (DEMO / "証票").iterdir()][0])
+            upload(page, "社会保険労務士証票", [str(x) for x in (DEMO / "証票").iterdir()][0])
             upload(page, "前年の e-Gov 保存ZIP", [str(x) for x in (DEMO / "前年ZIP").iterdir()])
             t0 = time.time()
             upload(page, "協定書の Word", [str(x) for x in (DEMO / "協定書").iterdir()])

@@ -17,6 +17,7 @@ from pathlib import Path
 
 from . import core
 from .bridge_old_tool import jig_from_excel, manual_from_excel
+from . import img_pdf
 from .inin_pdf import make_inin_pdf
 from .textutil import co_key, dkey, fmt_r
 from .word_reader import parse_word
@@ -32,6 +33,8 @@ EDIT_FIELDS = {
     # 前年ZIPが無い・協定書の人数が手書きの時に、ここで入れられるように（2026-12-15 受領の見本で行き止まりになった欄）
     "労働保険番号": "lh", "事業の種類(番号)": "jigyo", "健康福祉措置(番号)": "sp.meas",
     "時間外の人数(行の順)": "ot.*.n", "休日の人数(行の順)": "hol.*.n",
+    # 版2.4：様式の選択（一般／特別／運転）と、運転者の様式で「自動車運転の業務」の行（行の順に 1=運転 0=それ以外）
+    "36協定の様式(一般/特別/運転)": "kind", "運転業務の行(行の順 1/0)": "ot.*.drv",
     "1年変形の事業の種類": "h.jigyoText", "1年変形の常時使用する労働者数": "h.joji", "1年変形の該当労働者数": "h.gaito",
 }
 MANUAL_KEYS = ("seiritsu", "todokede", "repTitle", "repName", "senshutsu")
@@ -43,7 +46,8 @@ def _get(M, path):
     if ".*." in path:
         lst, key = path.split(".*.")
         rows = M.get(lst) or []
-        return ",".join("" if r.get(key) in (None, "") else str(r.get(key)) for r in rows) if rows else None
+        val = lambda v: "" if v in (None, "") else (str(int(v)) if isinstance(v, bool) else str(v))  # noqa: E731
+        return ",".join(val(r.get(key)) for r in rows) if rows else None
     obj = M
     for p in path.split("."):
         obj = obj.get(p) if isinstance(obj, dict) else None
@@ -66,6 +70,9 @@ def _to_overrides(M, path, text) -> dict:
     head = path.split(".")[0]
     if head in ("sp", "h") and not M.get(head):
         return {}
+    if path == "kind":
+        k = next((k for k in ("一般", "特別", "運転") if k in text or (k == "運転" and "自動車" in text)), None)
+        return {path: k} if k else {}
     if path == "sp.meas":
         ns = sorted({int(x) for x in _SEP.split(text) if x.isdigit() and 1 <= int(x) <= len(core.MEASURE_TAGS)})
         return {path: ns} if ns else {}  # 範囲外だけの入力で、前年ZIP・協定書の措置を空に上書きしない
@@ -242,6 +249,44 @@ def _signed_kind(name: str) -> str:
     return "k36"
 
 
+def signed_with_images(files: list[FileIn]) -> tuple[list[FileIn], list[str]]:
+    """返送物のうち写真（JPG・PNG）を、書類の種類ごとに1つのPDFへまとめる（客様ツール版2.4）。HEICは使わず理由を返す。"""
+    out, notes, groups = [], [], {}
+    for f in files:
+        if re.search(r"控|受付|到達|受理|公文書", unicodedata.normalize("NFKC", f.name)):  # 版2.4 guessPdfKey の skip
+            notes.append(f"「{f.name}」→ 過去の申請控・e-Govの控えと判断し、使いません")
+        elif img_pdf.HEIC_RE.search(f.name):
+            notes.append(f"「{f.name}」{img_pdf.HEIC_MSG}")
+        elif img_pdf.IMG_RE.search(f.name):
+            groups.setdefault(_signed_kind(f.name), []).append(f)
+        else:
+            out.append(f)
+    for k, fs in groups.items():
+        try:
+            data, n = img_pdf.images_to_pdf([(f.name, f.data) for f in fs])
+        except ValueError as e:
+            notes.append(f"画像の変換に失敗：{e}")
+            continue
+        nm = img_pdf.pdf_name_of([f.name for f in fs])
+        out.append(FileIn(nm, data))
+        notes.append(f"画像{len(fs)}枚（{'、'.join(sorted(f.name for f in fs))}）→ PDF「{nm}」（{n}ページ）に変換して添付しました")
+    return out, notes
+
+
+def pick_word(parsed: list[dict]) -> dict:
+    """使う協定書を決める（客様ツール版2.4 pickWord）。36協定書と1年変形協定書が別々のWordの時は両方を組み合わせる。"""
+    ws = sorted(parsed, key=lambda w: (-dkey(w.get("effStart")), -(w.get("lastModified") or 0)))
+    w36 = next((w for w in ws if w.get("ot") and w["ot"].get("rows")), None)
+    wH = next((w for w in ws if w.get("hasHenkei")), None)
+    if w36 is not None and wH is not None and w36 is not wH and not w36.get("hasHenkei"):
+        H = dict(wH.get("henkei") or {})
+        if not H.get("start") and wH.get("effStart"):
+            H["start"] = wH["effStart"]
+        return {**w36, "hasHenkei": True, "henkei": H, "sepH": True, "fileH": wH.get("file"),
+                "warn": list(w36.get("warn") or []) + ['1年変形協定書：' + x for x in (wH.get("warn") or [])]}
+    return w36 if (w36 is not None and wH is None) else ws[0]
+
+
 def prepare(case: Case, office: dict, today: dt.date, jig_all=None, extra_prevs=None) -> Case:
     """協定書を読み、前年ZIP・事業所一覧と合わせて値を決める（まだZIPは作らない）。"""
     case.problems = []
@@ -259,7 +304,7 @@ def prepare(case: Case, office: dict, today: dt.date, jig_all=None, extra_prevs=
             case.problems.append(f"協定書「{f.name}」を読めません：{e}")
     if not parsed:
         return case
-    Wd = sorted(parsed, key=lambda w: -dkey(w.get("effStart")))[0]
+    Wd = pick_word(parsed)
     prevs = []
     for f in case.prevs:
         try:
@@ -292,7 +337,7 @@ def summary_row(case: Case) -> dict:
     M = case.model or {}
     kind = []
     if M.get("make36"):
-        kind.append("36協定（" + M.get("kind", "") + "条項）")
+        kind.append("36協定（" + core.KIND_LABEL.get(M.get("kind", ""), "") + "）")
     if M.get("makeH"):
         kind.append("1年変形")
     eff = f"令和{fmt_r(M['effStart'])}〜令和{fmt_r(M['effEnd'])}" if M.get("effStart") and M.get("effEnd") else ""
@@ -339,7 +384,8 @@ def build(case: Case, office: dict, shohyo: FileIn | None, today: dt.date, edits
     off = {**office, "code_table": code_table}
     attach = {}
     dup = []
-    for f in sorted(case.signed, key=lambda f: f.name):
+    signed, img_notes = signed_with_images(case.signed)
+    for f in sorted(signed, key=lambda f: f.name):
         k = _signed_kind(f.name)
         if k in attach:
             dup.append(f.name)
@@ -347,7 +393,11 @@ def build(case: Case, office: dict, shohyo: FileIn | None, today: dt.date, edits
         attach[k] = {"name": f.name, "data": f.data}
     if shohyo:
         attach["shohyo"] = {"name": shohyo.name, "data": shohyo.data}
+        if img_pdf.IMG_RE.search(shohyo.name):  # 証票を写真で受け取った時もPDFにして添付
+            data, _ = img_pdf.images_to_pdf([(shohyo.name, shohyo.data)])
+            attach["shohyo"] = {"name": img_pdf.pdf_name_of([shohyo.name]), "data": data}
     R = core.build_all(M, case.jig or {}, off, attach, today, inin_pdf_fn=make_inin_pdf, jig_all=jig_all)
+    R.I.extend(img_notes)
     if dup:
         R.W.append(f"同じ種類の返送PDFが複数あるため使っていません：{'、'.join(dup)}（使う方だけを残してください）")
     return R

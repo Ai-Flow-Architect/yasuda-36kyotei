@@ -55,8 +55,9 @@ def render(records: list[dict], store) -> None:
     c1, c2 = st.columns(2)
     with c1:
         words = st.file_uploader("協定書の Word（.docx / .doc・複数可）", type=["docx", "doc"], accept_multiple_files=True, key="eg_words")
-        signed = st.file_uploader("返送された署名済みPDF（＋1年変形はカレンダー）", type=["pdf"], accept_multiple_files=True, key="eg_signed")
-        shohyo = st.file_uploader("社会保険労務士証票PDF（全事業所で共通）", type=["pdf"], key="eg_shohyo")
+        signed = st.file_uploader("返送された署名済みPDF（＋1年変形はカレンダー）・写真（JPG/PNG）も可＝自動でPDFに変換",
+                                  type=["pdf", "jpg", "jpeg", "png", "heic"], accept_multiple_files=True, key="eg_signed")
+        shohyo = st.file_uploader("社会保険労務士証票（PDF・JPG。全事業所で共通）", type=["pdf", "jpg", "jpeg", "png"], key="eg_shohyo")
     with c2:
         prevs = st.file_uploader("前年の e-Gov 保存ZIP（あれば・複数可）", type=["zip"], accept_multiple_files=True, key="eg_prevs",
                                  help="前年の届出から 労働保険番号・事業の種類・提出先 などを引き継ぎます。無くても文章から推定して作ります。")

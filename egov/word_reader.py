@@ -14,6 +14,12 @@ from .textutil import add_year_minus_day, flat, fmt_r, nz, reiwa_date
 WNS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 W = "{%s}" % WNS
 
+def is_drv_text(t) -> bool:
+    """自動車運転の業務か（客様ツール版2.4 isDrvText）。クレーン・フォークリフト等の機械運転は除く。"""
+    f = flat(t or "")
+    return bool(re.search(r"運転|ドライバー|乗務|運送|配送|配達", f)) and not re.search(r"機械運転|クレーン|フォークリフト|重機|ボイラー|機関運転|設備運転", f)
+
+
 MEASURE_WORDS = [['面接', 1], ['深夜', 2], ['休息', 3], ['インターバル', 3], ['代償休日', 4], ['代休', 4], ['特別な休暇', 4], ['健康診断', 5], ['有給', 6], ['年休', 6], ['相談窓口', 7], ['配置転換', 8], ['産業医', 9], ['保健指導', 9]]
 
 
@@ -356,7 +362,8 @@ def parse_ot(rows, warn):
         last_kubun = head[0]
         mid = [flat(x) for x in r[1:-1]]
         hours = [int(HOURS.match(c).group(1)) for c in mid if HOURS.match(c)]
-        texts = [c for c in mid if c and not HOURS.match(c)]
+        # 「人」「名」だけ印刷された空き行（雛形の未使用行）は行として数えない（版2.4も数えてしまう＝当方で追加の直し）
+        texts = [c for c in mid if c and not HOURS.match(c) and not re.fullmatch(r"[人名]", c)]
         if not hours and not texts:
             continue
         gyomu_raw = nz(r[2] if len(r) > 2 else "").strip()
@@ -390,7 +397,7 @@ def parse_times(t):
 def parse_hol(rows, warn):
     res = []
     for r in rows[1:]:
-        if len(r) < 5 or not flat("".join(r[:5])) or flat(r[0]).startswith("休日労働"):
+        if len(r) < 5 or not flat("".join(c for c in r[:5] if not re.fullmatch(r"[人名]", flat(c)))) or flat(r[0]).startswith("休日労働"):
             continue
         kyujitsu = flat(r[3])
         nissu = flat(r[4]) if len(r) >= 6 else flat(r[3])
@@ -593,7 +600,10 @@ def parse_word(data: bytes, fname: str) -> dict:
             s = re.sub(r"\(乙\).*", "", s).replace("印", "")
             Wd["signer"] = re.sub(r"\s+", " ", s).strip()
             break
-    Wd["driver"] = any("運転" in r["gyomu"] for r in Wd["ot"]["rows"]) and any("改善基準" in flat(p) for p in paras)
+    # 版2.4：行ごとに「自動車運転の業務か」を持つ（クレーン・フォークリフト等の機械運転は除く）
+    for r in Wd["ot"]["rows"]:
+        r["drv"] = is_drv_text(r["gyomu"])
+    Wd["driver"] = any(r["drv"] for r in Wd["ot"]["rows"]) or any(re.search(r"改善基準|自動車運転者の労働時間", flat(p)) for p in paras)
     if Wd["kisan"] and Wd["ot"].get("nen") and (Wd["ot"]["nen"][0] != Wd["kisan"][1] or Wd["ot"]["nen"][1] != Wd["kisan"][2]):
         warn.append(f"表の「毎年{Wd['ot']['nen'][0]}月{Wd['ot']['nen'][1]}日」と本文の起算日が不一致")
     if Wd["effStart"] and Wd["kisan"] and fmt_r(Wd["effStart"]) != fmt_r(Wd["kisan"]):
