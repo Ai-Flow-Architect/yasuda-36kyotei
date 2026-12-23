@@ -27,7 +27,7 @@ def _secret(name: str):
 @st.cache_data(ttl=READ_EVERY_SEC, show_spinner=False)
 def _fetch_google(sheet_id: str, sa_json: str, tab: str) -> tuple[list, str]:
     values = ss.read_google_sheet(sheet_id, json.loads(sa_json), tab)
-    return values, dt.datetime.now().strftime("%H:%M:%S")
+    return values, ss.now_jst().strftime("%H:%M:%S")
 
 
 def _source():
@@ -35,6 +35,9 @@ def _source():
     sheet_id = ss.sheet_id_from(str(_secret("schedule_sheet_id") or os.environ.get("SCHEDULE_SHEET_ID", "")))
     sa = ss.sa_info_from(_secret("gcp_service_account"))
     tab = ss.SCHEDULE_RULES["タブ"]
+    if bool(sheet_id) != bool(sa):
+        st.warning("Googleの表へつなぐ設定が足りません（表のIDとサービスアカウントの鍵の両方が要ります）。"
+                   + ("鍵が無いか、JSONとして読めません。" if sheet_id else "表のIDがありません。"))
     if sheet_id and sa:
         try:
             values, at = _fetch_google(sheet_id, json.dumps(sa, sort_keys=True), tab)
@@ -51,17 +54,27 @@ def _source():
     return None, "Googleの表へつなぐ設定がまだ無いため、表のファイルを入れてください。"
 
 
-def _system_stage(records: list[dict], store) -> dict:
-    """システム側の印（下書き済・返送済・ZIP作成済）を事業所番号で引けるようにする（見るだけ）。"""
+def system_stage(records: list[dict], store) -> dict:
+    """システム側の印（下書き済・返送済・ZIP作成済）を (事業所番号, 事業所名) と、番号が1件だけの時は番号でも引けるようにする（見るだけ）。
+    同じ番号の本社と支店は名前で分ける＝先の1件の印を両方に出さない。"""
     if not records or store is None:
         return {}
     from egov.batch import office_key
-    out = {}
+    by_pair, by_no = {}, {}
     for rec in records:
         no = _office_no(rec.get("事業所番号"))
-        if no:
-            out.setdefault(no, store.stage(office_key(rec)))
-    return out
+        if not no:
+            continue
+        stage = store.stage(office_key(rec))
+        by_pair[(no, ss.norm_name(rec.get("事業所名")))] = stage
+        by_no.setdefault(no, []).append(stage)
+    return {"pair": by_pair, "no": {k: v[0] for k, v in by_no.items() if len(v) == 1}}
+
+
+def stage_for(sys_stage: dict, code: str, name: str) -> str:
+    if not code:
+        return "—"
+    return sys_stage["pair"].get((code, ss.norm_name(name))) or sys_stage["no"].get(code) or "—"
 
 
 def _view(items: list[dict], sys_stage: dict) -> list[dict]:
@@ -73,7 +86,7 @@ def _view(items: list[dict], sys_stage: dict) -> list[dict]:
              "判定": x["判定"], "状態": x["状態"], "送付日": x["送付日"], "返送日": x["返送日"],
              "e-Gov申請日": x["e-Gov申請日"], "メールの確認": x["メールの確認"], "確認メモ": x["確認メモ"]}
         if sys_stage:
-            r["システムの印"] = sys_stage.get(x["事業所コード"], "—")
+            r["システムの印"] = stage_for(sys_stage, x["事業所コード"], x["事業所名"])
         r["表の注意"] = x["問題"]
         rows.append(r)
     return rows
@@ -88,15 +101,18 @@ def render(records: list[dict] | None = None, store=None, today: dt.date | None 
     st.caption(how)
     if values is None:
         return
+    if not values:
+        st.error("表が空です（1行目に見出しが要ります）。")
+        return
     try:
         rows = ss.parse_rows(values)
     except ValueError as e:
         st.error(str(e))
         return
-    today = today or dt.date.today()
+    today = today or ss.today_jst()
     items = ss.schedule(rows, today)
     near = ss.this_and_next_month(items, today)
-    sys_stage = _system_stage(records or [], store)
+    sys_stage = system_stage(records or [], store)
 
     c = st.columns(4)
     c[0].metric("顧問先", f"{len(items)} 件")

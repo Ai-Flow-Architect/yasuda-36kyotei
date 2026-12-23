@@ -203,3 +203,96 @@ def test_days_equal_real_sheet_L_M_columns_for_every_month():
     real = {1: 9, 2: 40, 3: 68, 4: 99, 5: 129, 6: 160, 7: 190, 8: 221, 9: 252, 10: 282, 11: 313, 12: -22}
     for m, days in real.items():
         assert (ss.next_due(m, TODAY) - TODAY).days == days, m
+
+
+# ---- 検査役（12/23）の指摘の再発防止 ----
+class _Store:
+    def __init__(self, stages):
+        self.stages = stages
+
+    def stage(self, key):
+        return self.stages.get(key, "未着手")
+
+
+def test_system_stage_does_not_mix_head_office_and_branch():
+    import ui_schedule as us
+    from egov.batch import office_key
+    recs = [{"事業所番号": "1567", "事業所名": "乙野工業株式会社"},
+            {"事業所番号": "1567", "事業所名": "乙野工業株式会社　さいたま支店"},
+            {"事業所番号": "30", "事業所名": "甲野鋳造（一覧の書き方違い）"}]
+    store = _Store({office_key(recs[0]): "ZIP作成済", office_key(recs[1]): "下書き済", office_key(recs[2]): "返送済"})
+    m = us.system_stage(recs, store)
+    assert us.stage_for(m, "1567", "乙野工業株式会社") == "ZIP作成済"
+    assert us.stage_for(m, "1567", "乙野工業株式会社　さいたま支店") == "下書き済"
+    assert us.stage_for(m, "1567", "乙野工業 横浜支店") == "—"          # 番号が2件ある時は名前が合わなければ出さない
+    assert us.stage_for(m, "0030", "有限会社　甲野鋳造") == "返送済"     # 番号が1件だけなら名前の書き方違いでも引ける
+    assert us.stage_for(m, "", "癸野管理協会") == "—"
+
+
+def test_today_is_japan_time_not_server_clock(monkeypatch):
+    real = dt.datetime
+
+    class Fake(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            utc = real(2026, 12, 31, 20, 0, tzinfo=dt.timezone.utc)   # 日本時間 1/1 5:00
+            return utc.astimezone(tz) if tz else utc.replace(tzinfo=None)
+
+    monkeypatch.setattr(ss.dt, "datetime", Fake)
+    assert ss.today_jst() == dt.date(2027, 1, 1)
+
+
+def test_keep_overdue_months_is_one_setting():
+    t = dt.date(2027, 1, 15)
+    assert ss.next_due(12, t) == dt.date(2027, 12, 1)                        # 既定0＝表のL列と同じ
+    assert ss.next_due(12, t, keep_months=1) == dt.date(2026, 12, 1)         # 年をまたいで去年の12月を残す
+    assert ss.next_due(12, t, keep_months=1, done=True) == dt.date(2027, 12, 1)
+    assert ss.next_due(11, dt.date(2026, 12, 23), keep_months=1) == dt.date(2026, 11, 1)
+    assert ss.next_due(10, dt.date(2026, 12, 23), keep_months=1) == dt.date(2027, 10, 1)
+
+
+def test_counts_include_unknown_states(rows):
+    for r in ss.counts_by_month(ss.schedule(rows, TODAY)):
+        assert r["件数"] == sum(r[s] for s in ss.STATES) + r["その他の状態"], r
+
+
+def test_find_with_dup_code_and_wrong_name_returns_nothing(rows):
+    assert ss.find(rows, code="1567", name="存在しない名前") == []
+
+
+def test_empty_file_does_not_crash():
+    assert ss.read_table_file(b"", "a.csv") == []
+    assert ss.parse_rows([]) == []
+
+
+def test_google_read_asks_whole_tab_not_fixed_range(monkeypatch):
+    seen = {}
+
+    class R:
+        status_code = 200
+
+        def json(self):
+            return {"values": []}
+
+        def raise_for_status(self):
+            pass
+
+    class S:
+        def __init__(self, c):
+            pass
+
+        def get(self, url, params=None, timeout=None):
+            seen["url"] = url
+            return R()
+
+    class C:
+        @staticmethod
+        def from_service_account_info(i, scopes):
+            return C()
+
+    import google.auth.transport.requests as gtr
+    import google.oauth2.service_account as gsa
+    monkeypatch.setattr(gtr, "AuthorizedSession", S)
+    monkeypatch.setattr(gsa, "Credentials", C)
+    ss.read_google_sheet("SID", {})
+    assert "%21" not in seen["url"] and "!" not in seen["url"] and seen["url"].endswith("/values/%E9%A1%A7%E5%95%8F%E5%85%88%E4%B8%80%E8%A6%A7")

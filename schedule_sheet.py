@@ -25,7 +25,22 @@ SCHEDULE_RULES = {
     "もうすぐ": 30,
     # 表で読むタブの名前
     "タブ": "顧問先一覧",
+    # 更新月を過ぎて未完了の行を「過ぎている」と出し続ける月数（0＝表のL列と同じ＝今月の分だけ）。
+    # 🔴表の「状態」は12/18に作った列で、それより前の月は記録が無い＝今は0。状態を付け始めたら上げる（年明けに決める）
+    "過ぎても残す月数": 0,
 }
+
+TZ = "Asia/Tokyo"   # 「今日」はサーバの時計でなく日本時間で数える（クラウドはUTCのことがある）
+
+
+def today_jst() -> dt.date:
+    from zoneinfo import ZoneInfo
+    return dt.datetime.now(ZoneInfo(TZ)).date()
+
+
+def now_jst() -> dt.datetime:
+    from zoneinfo import ZoneInfo
+    return dt.datetime.now(ZoneInfo(TZ))
 
 # 表の「状態」のプルダウン（この順に進む）
 STATES = ("未着手", "協定書を送付済み", "返送あり", "e-Gov申請済み", "完了")
@@ -149,6 +164,8 @@ def read_table_file(data: bytes, filename: str, tab: str | None = None) -> list[
             out.append(["" if v is None else (v.strftime("%Y/%m/%d") if isinstance(v, (dt.date, dt.datetime)) else str(v)) for v in row])
         return out
     text = data.decode("utf-8-sig", errors="replace")
+    if not text.strip():
+        return []
     dialect = "excel-tab" if "\t" in text.splitlines()[0] else "excel"
     return [list(r) for r in csv.reader(io.StringIO(text), dialect=dialect)]
 
@@ -164,7 +181,8 @@ def read_google_sheet(sheet_id: str, sa_info: dict, tab: str | None = None, time
     creds = service_account.Credentials.from_service_account_info(
         sa_info, scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
     s = AuthorizedSession(creds)
-    url = f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values/{quote(tab + '!A1:Z2000')}"
+    # 範囲を書かずタブ名だけ＝行・列の上限で黙って切らない
+    url = f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values/{quote(tab, safe='')}"
     resp = s.get(url, params={"valueRenderOption": "FORMATTED_VALUE"}, timeout=timeout)
     if resp.status_code == 403:
         raise PermissionError("Googleの表を読む権限がありません（表をサービスアカウントへ閲覧者で共有してください）")
@@ -194,11 +212,19 @@ def _day_in(year: int, month: int, rule) -> dt.date:
     return dt.date(year, month, min(int(rule), last))
 
 
-def next_due(month: int, today: dt.date, rule=None) -> dt.date:
+def next_due(month: int, today: dt.date, rule=None, done: bool = False, keep_months: int | None = None) -> dt.date:
     """次の更新日。更新月が今月以降なら今年、過ぎた月なら来年（表のL列と同じ考え方）。
-    今月の分は日が過ぎても今年のまま＝「◯日過ぎている」と出す（取りこぼさない）。"""
+    今月の分は日が過ぎても今年のまま＝「◯日過ぎている」と出す。
+    未完了の行は「過ぎても残す月数」まで前の月も今年のまま（0なら今月の分だけ＝それより前の月は来年として出る）。"""
     rule = SCHEDULE_RULES["起算日"] if rule is None else rule
-    year = today.year if month >= today.month else today.year + 1
+    keep = SCHEDULE_RULES["過ぎても残す月数"] if keep_months is None else keep_months
+    back = (today.month - month) % 12          # 何か月前の更新月か（0＝今月）
+    if back == 0:
+        year = today.year                      # 今月の分は過ぎても今年
+    elif not done and back <= keep:
+        year = today.year if month < today.month else today.year - 1   # 前の月を残す（1月に見る12月分は去年）
+    else:
+        year = today.year if month > today.month else today.year + 1
     return _day_in(year, month, rule)
 
 
@@ -224,9 +250,9 @@ def schedule(rows: list[Row], today: dt.date, rule=None) -> list[dict]:
     """全行に次の更新日・残り日数・判定を付ける（更新日の近い順）。更新月が読めない行は最後に。"""
     out = []
     for r in rows:
-        due = next_due(r.更新月, today, rule) if r.更新月 else None
-        days = (due - today).days if due else None
         st = r.状態 or "未着手"
+        due = next_due(r.更新月, today, rule, done=(st == "完了")) if r.更新月 else None
+        days = (due - today).days if due else None
         out.append({
             "_key": r.key, "_row": r.行,
             "更新月": f"{r.更新月}月" if r.更新月 else "?",
@@ -261,6 +287,7 @@ def counts_by_month(items: list[dict]) -> list[dict]:
         row = {"更新月": f"{m}月", "件数": len(xs)}
         for s in STATES:
             row[s] = sum(1 for x in xs if x["状態"] == s)
+        row["その他の状態"] = sum(1 for x in xs if x["状態"] not in STATES)   # 件数と内訳の合計を合わせる
         out.append(row)
     return out
 
@@ -271,8 +298,8 @@ def find(rows: list[Row], code: str | None = None, name: str | None = None, mont
     nm = norm_name(name) if name else ""
     if c:
         hit = [r for r in rows if r.事業所コード == c]
-        if len(hit) > 1 and nm:
-            hit = [r for r in hit if norm_name(r.事業所名) == nm] or hit
+        if nm and len(hit) > 1:
+            hit = [r for r in hit if norm_name(r.事業所名) == nm]   # 本社と支店を名前で分ける。合わなければ候補にしない
         if hit:
             return hit
     if nm:
