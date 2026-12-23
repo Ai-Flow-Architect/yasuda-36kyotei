@@ -34,6 +34,7 @@ try:
     from egov.batch import office_key
     import ui_egov
     import ui_status
+    import ui_schedule
 except Exception as _import_err:
     st.set_page_config(page_title="36協定自動化ツール", page_icon="📄", layout="centered")
     st.error("⚠️ アプリの起動に失敗しました（モジュール読み込みエラー）")
@@ -288,7 +289,7 @@ def main() -> None:
     records = _load_records()
     store = StatusStore()
 
-    tab_mail, tab_egov, tab_status = st.tabs(["📨 送付（メール下書き）", "🗂 e-Gov読込ZIP", "📊 状況管理"])
+    tab_mail, tab_egov, tab_status, tab_sch = st.tabs(["📨 送付（メール下書き）", "🗂 e-Gov読込ZIP", "📊 状況管理", "📅 スケジュール"])
     with tab_mail:
         if records:
             _mail_flow(records, store)
@@ -298,6 +299,8 @@ def main() -> None:
         ui_egov.render(records, store)
     with tab_status:
         ui_status.render(records, store)
+    with tab_sch:
+        ui_schedule.render(records, store)
 
     _show_footer()
 

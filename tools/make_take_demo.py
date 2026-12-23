@@ -21,6 +21,18 @@ from egov import core  # noqa: E402
 from excel_reader import COLUMN_MAP, EMAIL_COLUMN, OFFICE_NUMBER_COLUMN  # noqa: E402
 
 
+def make_schedule(path: Path) -> None:
+    """スケジュール表の見本（架空・Googleの「ダウンロード → Excel」と同じ形＝タブ「顧問先一覧」）。"""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
+    from schedule_sample import values
+    wb = openpyxl.Workbook()
+    wb.active.title = "使い方"
+    ws = wb.create_sheet("顧問先一覧")
+    for r in values():
+        ws.append([int(c) if str(c).isdigit() else c for c in r])
+    wb.save(path)
+
+
 def main(out: Path) -> None:
     P = S.paths()
     if P is None:
@@ -68,6 +80,7 @@ def main(out: Path) -> None:
     sname, sdata = S.shohyo_from_prev(P["prev_r7"])
     (out / "証票" / sname).write_bytes(sdata)
     shutil.copy(P["tool"], out / "事務所ツール.html")
+    make_schedule(out / "スケジュール表.xlsx")
     print(f"作成: {out}")
 
 

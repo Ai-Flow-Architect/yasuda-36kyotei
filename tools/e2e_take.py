@@ -28,7 +28,7 @@ def idle(page):
     page.wait_for_timeout(300)
     for _ in range(120):
         running = page.locator('[data-testid="stStatusWidget"]').count() and page.locator('[data-testid="stStatusWidget"]').first.is_visible()
-        if not running and page.locator('[data-testid="stTab"]').count() <= 3:
+        if not running and page.locator('[data-testid="stTab"]').count() <= 7:
             return
         page.wait_for_timeout(250)
 
@@ -59,7 +59,11 @@ def tab(page, name):
 
 def main():
     status = Path(tempfile.mkdtemp()) / "status.json"
-    env = {**os.environ, "KYOTEI_STATUS_PATH": str(status)}
+    sched = status.parent / "スケジュール表.xlsx"
+    sys.path.insert(0, str(ROOT / "tools"))
+    from make_take_demo import make_schedule
+    make_schedule(sched)
+    env = {**os.environ, "KYOTEI_STATUS_PATH": str(status), "SCHEDULE_FILE": str(sched)}
     srv = subprocess.Popen([sys.executable, "-m", "streamlit", "run", "app.py", "--server.port", str(PORT), "--server.headless", "true",
                             "--browser.gatherUsageStats", "false"], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
@@ -118,6 +122,17 @@ def main():
             print("状況:", [m.replace("\n", " ") for m in metrics])
             assert any("ZIP作成済" in m and "1 件" in m for m in metrics), metrics
             assert any("未着手" in m and "2 件" in m for m in metrics), metrics
+
+            # --- スケジュール（先回り）：表を読み、今月・来月と月別の件数 ---
+            tab(page, "📅 スケジュール")
+            expect(page.get_by_text("今月・来月の36協定の更新")).to_be_visible(timeout=30000)
+            expect(page.get_by_text("手元の表（スケジュール表.xlsx）を読みました")).to_be_visible(timeout=30000)
+            page.wait_for_timeout(800)
+            page.screenshot(path=str(SHOT / "5_schedule.png"), full_page=True)
+            sm = [m.replace("\n", " ") for m in page.locator('[data-testid="stMetric"]').all_inner_texts()]
+            print("スケジュール:", sm)
+            assert any("顧問先" in m and "13 件" in m for m in sm), sm
+            assert any("表の書き方で気になる行 2 件" in t for t in [page.inner_text("body")]), "注意の行"
 
             # --- 送付（従来の流れ）：変換できない時にエラーが画面に残るか ---
             tab(page, "📨 送付（メール下書き）")
