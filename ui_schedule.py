@@ -26,7 +26,7 @@ def _secret(name: str):
 
 @st.cache_data(ttl=READ_EVERY_SEC, show_spinner=False)
 def _fetch_google(sheet_id: str, sa_json: str, tab: str) -> tuple[list, str]:
-    values = ss.read_google_sheet(sheet_id, json.loads(sa_json), tab)
+    values = ss.read_google_sheet(sheet_id, json.loads(sa_json) if sa_json else None, tab)
     return values, ss.now_jst().strftime("%H:%M:%S")
 
 
@@ -34,13 +34,15 @@ def _source():
     """(表の値, 出どころの説明) を返す。読めない時は (None, 理由)。"""
     sheet_id = ss.sheet_id_from(str(_secret("schedule_sheet_id") or os.environ.get("SCHEDULE_SHEET_ID", "")))
     sa = ss.sa_info_from(_secret("gcp_service_account"))
+    # 鍵のJSONを置かず、動いている場所のアカウントで読む（Cloud Run の専用アカウント）＝ SCHEDULE_USE_RUNTIME_ACCOUNT=1
+    runtime = os.environ.get("SCHEDULE_USE_RUNTIME_ACCOUNT") == "1"
     tab = ss.SCHEDULE_RULES["タブ"]
-    if bool(sheet_id) != bool(sa):
-        st.warning("Googleの表へつなぐ設定が足りません（表のIDとサービスアカウントの鍵の両方が要ります）。"
+    if bool(sheet_id) != bool(sa or runtime):
+        st.warning("Googleの表へつなぐ設定が足りません（表のIDと、読むアカウントの両方が要ります）。"
                    + ("鍵が無いか、JSONとして読めません。" if sheet_id else "表のIDがありません。"))
-    if sheet_id and sa:
+    if sheet_id and (sa or runtime):
         try:
-            values, at = _fetch_google(sheet_id, json.dumps(sa, sort_keys=True), tab)
+            values, at = _fetch_google(sheet_id, json.dumps(sa, sort_keys=True) if sa else "", tab)
             return values, f"Googleの表を {at} に読みました（{READ_EVERY_SEC // 60}分ごとに読み直します）"
         except Exception as e:  # noqa: BLE001 — 画面に理由を出して、ファイルでの代わりへ進める
             st.warning(f"Googleの表を読めませんでした：{e}")

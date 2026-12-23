@@ -294,5 +294,33 @@ def test_google_read_asks_whole_tab_not_fixed_range(monkeypatch):
     import google.oauth2.service_account as gsa
     monkeypatch.setattr(gtr, "AuthorizedSession", S)
     monkeypatch.setattr(gsa, "Credentials", C)
-    ss.read_google_sheet("SID", {})
+    ss.read_google_sheet("SID", {"type": "service_account"})
     assert "%21" not in seen["url"] and "!" not in seen["url"] and seen["url"].endswith("/values/%E9%A1%A7%E5%95%8F%E5%85%88%E4%B8%80%E8%A6%A7")
+
+
+def test_google_read_without_key_uses_runtime_account(monkeypatch):
+    """鍵のJSONが無い時は、動いている場所のアカウント（Cloud Run の専用アカウント）で読む。"""
+    seen = {}
+
+    class R:
+        status_code = 200
+
+        def json(self):
+            return {"values": values()}
+
+        def raise_for_status(self):
+            pass
+
+    class S:
+        def __init__(self, c):
+            seen["creds"] = c
+
+        def get(self, url, params=None, timeout=None):
+            return R()
+
+    import google.auth
+    import google.auth.transport.requests as gtr
+    monkeypatch.setattr(gtr, "AuthorizedSession", S)
+    monkeypatch.setattr(google.auth, "default", lambda scopes: (("runtime", tuple(scopes)), "proj"))
+    v = ss.read_google_sheet("SID", None)
+    assert seen["creds"] == ("runtime", tuple(ss.SCOPES)) and len(ss.parse_rows(v)) == 13

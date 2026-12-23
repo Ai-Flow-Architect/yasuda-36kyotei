@@ -170,16 +170,23 @@ def read_table_file(data: bytes, filename: str, tab: str | None = None) -> list[
     return [list(r) for r in csv.reader(io.StringIO(text), dialect=dialect)]
 
 
-def read_google_sheet(sheet_id: str, sa_info: dict, tab: str | None = None, timeout: float = 20) -> list[list]:
-    """Google Sheets API で表を読む（サービスアカウント・読み取り専用の権限だけ）。
-    サービスアカウントのメールを表に「閲覧者」で共有しておく必要がある。"""
-    from google.oauth2 import service_account
+SCOPES = ["https://www.googleapis.com/auth/spreadsheets.readonly"]
+
+
+def read_google_sheet(sheet_id: str, sa_info: dict | None, tab: str | None = None, timeout: float = 20) -> list[list]:
+    """Google Sheets API で表を読む（読み取り専用の権限だけ）。表は読む側のアカウントへ「閲覧者」で共有しておく。
+    sa_info（鍵のJSON）を渡せばその鍵で、None なら動いている場所のアカウントで読む
+    （Cloud Run は画面に付けた専用アカウント＝鍵の実物をどこにも置かない）。"""
     from google.auth.transport.requests import AuthorizedSession
     from urllib.parse import quote
 
     tab = tab or SCHEDULE_RULES["タブ"]
-    creds = service_account.Credentials.from_service_account_info(
-        sa_info, scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
+    if sa_info:
+        from google.oauth2 import service_account
+        creds = service_account.Credentials.from_service_account_info(sa_info, scopes=SCOPES)
+    else:
+        import google.auth
+        creds, _ = google.auth.default(scopes=SCOPES)
     s = AuthorizedSession(creds)
     # 範囲を書かずタブ名だけ＝行・列の上限で黙って切らない
     url = f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values/{quote(tab, safe='')}"
