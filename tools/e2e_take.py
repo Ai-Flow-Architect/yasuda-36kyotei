@@ -150,17 +150,28 @@ def main():
             # --- スケジュール（先回り）：表を読み、今月・来月と月別の件数 ---
             tab(page, "📅 スケジュール")
             expect(page.get_by_text("今月・来月の36協定の更新")).to_be_visible(timeout=30000)
-            if REMOTE:
+            google = REMOTE and os.environ.get("E2E_EXPECT_GOOGLE") == "1"
+            if google:
+                # 載せた先が Google の表を直接読む時（中身は本物の表＝件数は見ず、読めたことと表の形を確かめる）
+                expect(page.get_by_text(re.compile("Googleの表を .* に読みました"))).to_be_visible(timeout=60000)
+                page.wait_for_timeout(800)
+                page.screenshot(path=str(SHOT / "5_schedule.png"), full_page=True)
+                sm = [m.replace("\n", " ") for m in page.locator('[data-testid="stMetric"]').all_inner_texts()]
+                print("スケジュール（Google）:", [m for m in sm if any(w in m for w in ("顧問先", "今月", "過ぎた", "未登録"))])
+                assert any("顧問先" in m for m in sm), sm
+                assert "Googleの表を読めませんでした" not in page.inner_text("body")
+            elif REMOTE:
                 upload(page, "スケジュール表", str(sched))
                 expect(page.get_by_text("入れた表（スケジュール表.xlsx）を読みました")).to_be_visible(timeout=30000)
             else:
                 expect(page.get_by_text("手元の表（スケジュール表.xlsx）を読みました")).to_be_visible(timeout=30000)
-            page.wait_for_timeout(800)
-            page.screenshot(path=str(SHOT / "5_schedule.png"), full_page=True)
-            sm = [m.replace("\n", " ") for m in page.locator('[data-testid="stMetric"]').all_inner_texts()]
-            print("スケジュール:", sm)
-            assert any("顧問先" in m and "13 件" in m for m in sm), sm
-            assert any("表の書き方で気になる行 2 件" in t for t in [page.inner_text("body")]), "注意の行"
+            if not google:
+                page.wait_for_timeout(800)
+                page.screenshot(path=str(SHOT / "5_schedule.png"), full_page=True)
+                sm = [m.replace("\n", " ") for m in page.locator('[data-testid="stMetric"]').all_inner_texts()]
+                print("スケジュール:", sm)
+                assert any("顧問先" in m and "13 件" in m for m in sm), sm
+                assert any("表の書き方で気になる行 2 件" in t for t in [page.inner_text("body")]), "注意の行"
 
             # --- 送付（従来の流れ）：変換できない時にエラーが画面に残るか ---
             tab(page, "📨 送付（メール下書き）")
