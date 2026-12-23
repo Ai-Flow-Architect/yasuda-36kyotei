@@ -13,5 +13,7 @@ COPY . .
 
 # 状況管理の記録は入れ物の中（再起動で消える＝画面の「控え（CSV）」で保存・読み戻し）
 ENV KYOTEI_STATUS_PATH=/tmp/kyotei_status.json
+# パスワードが取れない時は画面を開かない（app.py check_password）
+ENV KYOTEI_PRODUCTION=1
 EXPOSE 8080
 CMD ["sh", "-c", "python -m streamlit run app.py --server.port ${PORT:-8080} --server.address 0.0.0.0 --server.headless true --browser.gatherUsageStats false"]

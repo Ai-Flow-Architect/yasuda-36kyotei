@@ -117,6 +117,17 @@ st.markdown("""
 # ============================================================
 # パスワード認証
 # ============================================================
+def on_cloud(env=None, here=None) -> bool:
+    """載せた先（本番・試し画面）か。載せた先ではパスワードが無ければ画面を開かない。
+    2026-12-23: Cloud Run も入れる。K_SERVICE は Cloud Run が必ず付ける名前＝付け忘れの起きない目印
+    （KYOTEI_PRODUCTION だけだと載せ方しだいで素通しになる・検査役の指摘）"""
+    env = os.environ if env is None else env
+    here = os.path.dirname(os.path.abspath(__file__)) if here is None else here
+    return (str(here).startswith("/mount/src")
+            or env.get("KYOTEI_PRODUCTION") == "1"
+            or bool(env.get("K_SERVICE")))
+
+
 def check_password() -> bool:
     correct_pw = None
     try:
@@ -131,9 +142,7 @@ def check_password() -> bool:
     #   ローカル開発は従来どおり素通し（目印が無い＝開発機）。
     #   手本＝寺院-G様(client_g) 案件の `_require_auth()`（2026-09-14）。検査＝app_hardening_check.py。
     if not correct_pw:
-        on_cloud = (str(os.path.dirname(os.path.abspath(__file__))).startswith("/mount/src")
-                    or os.environ.get("KYOTEI_PRODUCTION") == "1")
-        if on_cloud:
+        if on_cloud():
             st.error("設定（パスワード）を読み込めないため、安全のため画面を開いていません。"
                      "お手数ですが AIフローアーキテクト までご連絡ください。")
             return False

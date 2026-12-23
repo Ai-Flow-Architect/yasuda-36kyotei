@@ -155,10 +155,13 @@ def main():
                 # 載せた先が Google の表を直接読む時（中身は本物の表＝件数は見ず、読めたことと表の形を確かめる）
                 expect(page.get_by_text(re.compile("Googleの表を .* に読みました"))).to_be_visible(timeout=60000)
                 page.wait_for_timeout(800)
-                page.screenshot(path=str(SHOT / "5_schedule.png"), full_page=True)
+                # 本物の顧問先名が写るので画面の写真は撮らない
                 sm = [m.replace("\n", " ") for m in page.locator('[data-testid="stMetric"]').all_inner_texts()]
                 print("スケジュール（Google）:", [m for m in sm if any(w in m for w in ("顧問先", "今月", "過ぎた", "未登録"))])
-                assert any("顧問先" in m for m in sm), sm
+                kk = [m for m in sm if "顧問先" in m]
+                assert kk, sm
+                n = int(re.search(r"(\d+)\s*件", kk[0]).group(1))
+                assert n >= int(os.environ.get("E2E_MIN_ROWS", "1")), f"顧問先が{n}件＝表が空か読めていない"
                 assert "Googleの表を読めませんでした" not in page.inner_text("body")
             elif REMOTE:
                 upload(page, "スケジュール表", str(sched))

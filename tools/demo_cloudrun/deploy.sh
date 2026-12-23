@@ -19,6 +19,7 @@ cp tools/demo_cloudrun/Dockerfile "$WORK/Dockerfile"
 printf '.git\ntests\ntest_output*\ndemo_data\n' > "$WORK/.dockerignore"
 ENVF="$(mktemp)"
 chmod 600 "$ENVF"
+trap 'rm -f "$ENVF"; rm -rf "$WORK"' EXIT   # 途中で失敗してもパスワード入りの一時ファイルを残さない
 EXTRA=()
 ENVMODE=--env-vars-file
 if [ "$KEYJSON" = keep ]; then
@@ -26,7 +27,13 @@ if [ "$KEYJSON" = keep ]; then
   : > "$ENVF"
 else
   [ -n "$KEYNAME" ] || { echo "JSONの中の名前を指定してください" >&2; exit 2; }
-  python3 -c 'import json,sys; v=json.load(open(sys.argv[1]))[sys.argv[2]]; open(sys.argv[3],"w").write("APP_PASSWORD: " + json.dumps(v) + "\n")' "$KEYJSON" "$KEYNAME" "$ENVF"
+  python3 -c 'import json,sys; v=json.load(open(sys.argv[1]))[sys.argv[2]]; (isinstance(v,str) and v.strip()) or sys.exit("パスワードが空です"); open(sys.argv[3],"w").write("APP_PASSWORD: " + json.dumps(v) + "\n")' "$KEYJSON" "$KEYNAME" "$ENVF"
+fi
+if { [ -n "${DEMO_SHEET_ID:-}" ] && [ -z "${DEMO_SA:-}" ]; } || { [ -z "${DEMO_SHEET_ID:-}" ] && [ -n "${DEMO_SA:-}" ]; }; then
+  echo "DEMO_SHEET_ID と DEMO_SA は2つ揃えて付けてください（片方だけだと表を直接読む設定が外れます）" >&2; exit 2
+fi
+if [ "$KEYJSON" != keep ] && [ -z "${DEMO_SHEET_ID:-}" ]; then
+  echo "⚠ 鍵JSONで載せ直すと設定が全部入れ替わり、表を直接読む設定が外れます（直接読むなら DEMO_SHEET_ID と DEMO_SA を付ける）" >&2
 fi
 if [ -n "${DEMO_SHEET_ID:-}" ] && [ -n "${DEMO_SA:-}" ]; then
   EXTRA=(--service-account "$DEMO_SA")
@@ -41,5 +48,4 @@ ENVARGS=()
 gcloud run deploy "$SERVICE" --project "$PROJECT" --region "$REGION" --source "$WORK" \
   --allow-unauthenticated --max-instances 1 --min-instances 0 --memory 2Gi --cpu 1 --timeout 900 \
   "${ENVARGS[@]}" "${EXTRA[@]}" --quiet
-rm -f "$ENVF"
 gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format "value(status.url)"

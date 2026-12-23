@@ -121,7 +121,9 @@ bash tools/run_take_demo.sh <材料フォルダ>         # → http://localhost:
 | `ui_schedule.py` | 画面。Googleの表は5分ごとに読み直す（`READ_EVERY_SEC`）＋「今すぐ読み直す」 |
 
 **表の読み方（3通り・上から順に試す）**
-1. Google Sheets API（Secrets に `schedule_sheet_id`＝表のURLかID、`gcp_service_account`＝サービスアカウントの鍵。権限は読み取り専用だけ）。表をサービスアカウントのメールへ「閲覧者」で共有する必要がある＝**まだ共有していない**
+1. Google Sheets API（Secrets に `schedule_sheet_id`＝表のURLかID、`gcp_service_account`＝サービスアカウントの鍵。権限は読み取り専用だけ）。表をサービスアカウントのメールへ「閲覧者」で共有する必要がある
+   - 🆕 Cloud Run の試し画面（12/23〜）は鍵を置かず、**動く場所の専用アカウント**で読む＝環境変数 `SCHEDULE_SHEET_ID` と `SCHEDULE_USE_RUNTIME_ACCOUNT=1`、載せ方は `DEMO_SHEET_ID=… DEMO_SA=… bash tools/demo_cloudrun/deploy.sh keep`。専用アカウントはプロジェクトの役割0件・表は閲覧者で共有済み（12/23）
+   - 本番（Streamlit Cloud）は動く場所のアカウントが無い＝Secrets に鍵を置く形（発注の後に決める）
 2. 環境変数 `SCHEDULE_FILE`（手元の試し用）
 3. 画面で、Googleの「ファイル → ダウンロード → Excel」で落とした表を入れる
 
